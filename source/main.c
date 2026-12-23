@@ -1,0 +1,183 @@
+// Roots Launcher — Nintendo Switch homebrew launcher for Pando Project.
+// Copyright (C) 2026 Pando Project
+// SPDX-License-Identifier: AGPL-3.0-only
+
+#include "pando_config.h"
+#include "pando_diag.h"
+#include "pando_pki.h"
+#include "pando_updater.h"
+#include "ui.h"
+
+#include <curl/curl.h>
+#include <stdio.h>
+#include <string.h>
+#include <switch.h>
+
+typedef enum {
+    SCR_MAIN = 0,
+    SCR_QUICKSTART,
+    SCR_DIAG,
+    SCR_STOCK_CONFIRM,
+} AppScreen;
+
+int main(int argc, char **argv) {
+    const char *self_nro = (argc > 0 && argv[0]) ? argv[0] : "";
+
+    romfsInit();
+    setsysInitialize();
+    splInitialize();
+    socketInitializeDefault();
+    curl_global_init(CURL_GLOBAL_DEFAULT);
+
+    if (!ui_init()) {
+        curl_global_cleanup();
+        socketExit();
+        splExit();
+        setsysExit();
+        romfsExit();
+        return 1;
+    }
+
+    padConfigureInput(1, HidNpadStyleSet_NpadStandard);
+    PadState pad;
+    padInitializeDefault(&pad);
+
+    PandoSystemInfo info;
+    pando_query_system_info(&info);
+    bool pki_installed = pando_pki_is_installed();
+
+    PandoUpdateInfo upd;
+    memset(&upd, 0, sizeof(upd));
+    PandoDiagRow diag_rows[PANDO_DIAG_MAX_ROWS];
+    int diag_count = 0;
+
+    AppScreen screen = SCR_MAIN;
+    int selected = 0;
+    int qs_page = 0;
+    bool qs_spanish = false;
+    char toast[160] = "";
+
+    while (appletMainLoop()) {
+        padUpdate(&pad);
+        u64 k = padGetButtonsDown(&pad);
+
+        if (screen == SCR_MAIN) {
+            if (k & HidNpadButton_Plus) break;
+            if (k & HidNpadButton_Minus) {
+                ui_draw_modal("Rebooting Console", "Applying changes and restarting Atmosphère...", NULL);
+                svcSleepThread(900000000ULL);
+                pando_reboot_console();
+            }
+            if (k & HidNpadButton_AnyUp) selected = (selected + 5) % 6;
+            if (k & HidNpadButton_AnyDown) selected = (selected + 1) % 6;
+
+            if (k & HidNpadButton_Y) {
+                if (upd.update_available) {
+                    ui_draw_modal("Installing Update", "Downloading latest Roots Launcher from GitHub...", upd.latest_tag);
+                    char err[128] = {0};
+                    if (pando_updater_install(&upd, self_nro, err, sizeof(err))) {
+                        snprintf(toast, sizeof(toast), "Updated to %s! Reopen Roots Launcher from hbmenu.", upd.latest_tag);
+                        upd.update_available = false;
+                    } else {
+                        snprintf(toast, sizeof(toast), "Update error: %s", err);
+                    }
+                } else {
+                    ui_draw_modal("Checking for Updates", "Querying GitHub Releases...", NULL);
+                    pando_updater_check(&upd);
+                    snprintf(toast, sizeof(toast), "%s", upd.status_msg);
+                }
+            }
+
+            if (k & HidNpadButton_A) {
+                char err[128] = {0};
+                if (selected == 0) {
+                    ui_draw_modal("Applying Pando Mode", "Writing DNS-MITM hosts, Root CA, and patches...", NULL);
+                    if (pando_apply_pando_mode(err, sizeof(err))) {
+                        pando_query_system_info(&info);
+                        snprintf(toast, sizeof(toast), "Pando Mode enabled! Press '-' to reboot and sign in.");
+                    } else {
+                        snprintf(toast, sizeof(toast), "Error: %s", err);
+                    }
+                } else if (selected == 1) {
+                    screen = SCR_STOCK_CONFIRM;
+                } else if (selected == 2) {
+                    if (pki_installed) {
+                        ui_draw_modal("Removing Client-PKI Fallback", "Disabling network_mitm...", NULL);
+                        if (pando_pki_uninstall(err, sizeof(err))) {
+                            pki_installed = false;
+                            snprintf(toast, sizeof(toast), "Client-PKI Fallback removed. Press '-' to reboot.");
+                        } else {
+                            snprintf(toast, sizeof(toast), "Error: %s", err);
+                        }
+                    } else {
+                        ui_draw_modal("Installing Client-PKI Fallback", pando_pki_required_ams_hint(&info), NULL);
+                        if (pando_pki_install(&info, err, sizeof(err))) {
+                            pki_installed = true;
+                            snprintf(toast, sizeof(toast), "Client-PKI Fallback installed! exosphere.ini untouched. Press '-' to reboot.");
+                        } else {
+                            snprintf(toast, sizeof(toast), "PKI Fallback: %s", err);
+                        }
+                    }
+                } else if (selected == 3) {
+                    qs_page = 0;
+                    screen = SCR_QUICKSTART;
+                } else if (selected == 4) {
+                    ui_draw_modal("Running Diagnostics", "Checking firmware, DNS, conflicts, and server...", NULL);
+                    pando_query_system_info(&info);
+                    diag_count = pando_diag_run(&info, diag_rows, PANDO_DIAG_MAX_ROWS);
+                    screen = SCR_DIAG;
+                } else if (selected == 5) {
+                    ui_draw_modal("Checking for Updates", "Querying GitHub Releases...", NULL);
+                    pando_updater_check(&upd);
+                    snprintf(toast, sizeof(toast), "%s", upd.status_msg);
+                }
+            }
+
+            if (screen == SCR_MAIN) {
+                ui_draw_main(&info, pki_installed, selected, &upd, toast);
+            }
+
+        } else if (screen == SCR_QUICKSTART) {
+            if (k & (HidNpadButton_B | HidNpadButton_Plus)) screen = SCR_MAIN;
+            if (k & (HidNpadButton_AnyLeft | HidNpadButton_L)) qs_page = (qs_page + 1) % 2;
+            if (k & (HidNpadButton_AnyRight | HidNpadButton_R)) qs_page = (qs_page + 1) % 2;
+            if (k & HidNpadButton_X) qs_spanish = !qs_spanish;
+            if (screen == SCR_QUICKSTART) ui_draw_quickstart(qs_page, qs_spanish);
+
+        } else if (screen == SCR_DIAG) {
+            if (k & (HidNpadButton_B | HidNpadButton_Plus)) screen = SCR_MAIN;
+            if (k & HidNpadButton_X) {
+                ui_draw_modal("Running Diagnostics", "Re-checking firmware, DNS, conflicts, and server...", NULL);
+                pando_query_system_info(&info);
+                diag_count = pando_diag_run(&info, diag_rows, PANDO_DIAG_MAX_ROWS);
+            }
+            if (screen == SCR_DIAG) ui_draw_diagnostics(diag_rows, diag_count);
+
+        } else if (screen == SCR_STOCK_CONFIRM) {
+            if (k & (HidNpadButton_B | HidNpadButton_Plus)) {
+                screen = SCR_MAIN;
+            } else if (k & (HidNpadButton_A | HidNpadButton_Y)) {
+                bool blank = (k & HidNpadButton_A) != 0;
+                char err[128] = {0};
+                ui_draw_modal("Applying Stock Mode", "Cleaning Pando files and restoring Nintendo DNS block...", NULL);
+                if (pando_apply_stock_mode(blank, err, sizeof(err))) {
+                    pando_query_system_info(&info);
+                    pki_installed = pando_pki_is_installed();
+                    snprintf(toast, sizeof(toast), "Stock Mode applied! Press '-' to reboot.");
+                } else {
+                    snprintf(toast, sizeof(toast), "Error: %s", err);
+                }
+                screen = SCR_MAIN;
+            }
+            if (screen == SCR_STOCK_CONFIRM) ui_draw_stock_confirm(&info);
+        }
+    }
+
+    ui_exit();
+    curl_global_cleanup();
+    socketExit();
+    splExit();
+    setsysExit();
+    romfsExit();
+    return 0;
+}

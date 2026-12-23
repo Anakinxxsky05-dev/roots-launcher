@@ -1,0 +1,355 @@
+// Roots Launcher — Nintendo Switch homebrew launcher for Pando Project.
+// Copyright (C) 2026 Pando Project
+// SPDX-License-Identifier: AGPL-3.0-only
+
+#include "ui.h"
+#include "pando_pki.h"
+
+#include <ft2build.h>
+#include FT_FREETYPE_H
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <switch.h>
+
+// Color palette: Pure Black background + Indigo accent (RGBA8888 little-endian ABGR)
+static inline u32 rgba(u8 r, u8 g, u8 b, u8 a) {
+    return ((u32)a << 24) | ((u32)b << 16) | ((u32)g << 8) | (u32)r;
+}
+
+#define COL_BG          rgba(0, 0, 0, 255)
+#define COL_CARD        rgba(18, 18, 26, 255)
+#define COL_CARD_SEL    rgba(30, 27, 60, 255)
+#define COL_BORDER      rgba(55, 58, 92, 255)
+#define COL_INDIGO      rgba(99, 102, 241, 255)
+#define COL_INDIGO_LT   rgba(165, 180, 252, 255)
+#define COL_TEXT        rgba(245, 246, 252, 255)
+#define COL_MUTED       rgba(156, 163, 184, 255)
+#define COL_OK          rgba(52, 211, 153, 255)
+#define COL_WARN        rgba(251, 191, 36, 255)
+#define COL_ERR         rgba(248, 113, 113, 255)
+
+static NWindow *g_win = NULL;
+static Framebuffer g_fb;
+static u32 *g_frame = NULL;
+static u32 g_stride = 0;
+
+static FT_Library g_ft = NULL;
+static FT_Face g_font_reg = NULL;
+static FT_Face g_font_bold = NULL;
+
+bool ui_init(void) {
+    g_win = nwindowGetDefault();
+    if (R_FAILED(framebufferCreate(&g_fb, g_win, UI_WIDTH, UI_HEIGHT, PIXEL_FORMAT_RGBA_8888, 2))) {
+        return false;
+    }
+    if (R_FAILED(framebufferMakeLinear(&g_fb))) {
+        framebufferClose(&g_fb);
+        return false;
+    }
+    if (FT_Init_FreeType(&g_ft) != 0) {
+        framebufferClose(&g_fb);
+        return false;
+    }
+    FT_New_Face(g_ft, "romfs:/fonts/Montserrat-Regular.ttf", 0, &g_font_reg);
+    FT_New_Face(g_ft, "romfs:/fonts/Montserrat-Bold.ttf", 0, &g_font_bold);
+    if (!g_font_bold) g_font_bold = g_font_reg;
+    return g_font_reg != NULL;
+}
+
+void ui_exit(void) {
+    if (g_font_bold && g_font_bold != g_font_reg) FT_Done_Face(g_font_bold);
+    if (g_font_reg) FT_Done_Face(g_font_reg);
+    if (g_ft) FT_Done_FreeType(g_ft);
+    framebufferClose(&g_fb);
+}
+
+void ui_begin_frame(void) {
+    g_frame = (u32 *)framebufferBegin(&g_fb, &g_stride);
+    g_stride /= 4;
+    if (!g_frame) return;
+    for (u32 y = 0; y < UI_HEIGHT; y++) {
+        u32 *row = g_frame + y * g_stride;
+        for (u32 x = 0; x < UI_WIDTH; x++) row[x] = COL_BG;
+    }
+}
+
+void ui_end_frame(void) {
+    framebufferEnd(&g_fb);
+    g_frame = NULL;
+}
+
+static void fill_rect(int x, int y, int w, int h, u32 col) {
+    if (!g_frame) return;
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > UI_WIDTH) w = UI_WIDTH - x;
+    if (y + h > UI_HEIGHT) h = UI_HEIGHT - y;
+    if (w <= 0 || h <= 0) return;
+    for (int row = y; row < y + h; row++) {
+        u32 *p = g_frame + (u32)row * g_stride + x;
+        for (int colx = 0; colx < w; colx++) p[colx] = col;
+    }
+}
+
+static void stroke_rect(int x, int y, int w, int h, int t, u32 col) {
+    fill_rect(x, y, w, t, col);
+    fill_rect(x, y + h - t, w, t, col);
+    fill_rect(x, y, t, h, col);
+    fill_rect(x + w - t, y, t, h, col);
+}
+
+static u32 ui_decode_utf8(const char **s) {
+    const unsigned char *p = (const unsigned char *)(*s);
+    if (*p < 0x80) { (*s)++; return *p; }
+    if ((*p & 0xE0) == 0xC0 && p[1]) {
+        u32 cp = ((u32)(p[0] & 0x1F) << 6) | (u32)(p[1] & 0x3F);
+        (*s) += 2;
+        return cp;
+    }
+    if ((*p & 0xF0) == 0xE0 && p[1] && p[2]) {
+        u32 cp = ((u32)(p[0] & 0x0F) << 12) | ((u32)(p[1] & 0x3F) << 6) | (u32)(p[2] & 0x3F);
+        (*s) += 3;
+        return cp;
+    }
+    (*s)++;
+    return '?';
+}
+
+static void draw_text(int x, int y, int size_px, u32 col, bool bold, const char *text) {
+    if (!g_frame || !text) return;
+    FT_Face face = (bold && g_font_bold) ? g_font_bold : g_font_reg;
+    if (!face) return;
+    FT_Set_Pixel_Sizes(face, 0, (FT_UInt)size_px);
+
+    u8 cr = col & 0xFF, cg = (col >> 8) & 0xFF, cb = (col >> 16) & 0xFF;
+    int pen_x = x;
+    int baseline = y + size_px;
+    const char *p = text;
+    while (*p) {
+        u32 cp = ui_decode_utf8(&p);
+        if (FT_Load_Char(face, cp, FT_LOAD_RENDER) != 0) continue;
+        FT_GlyphSlot g = face->glyph;
+        int gx = pen_x + g->bitmap_left;
+        int gy = baseline - g->bitmap_top;
+        for (unsigned int by = 0; by < g->bitmap.rows; by++) {
+            int dy = gy + (int)by;
+            if (dy < 0 || dy >= UI_HEIGHT) continue;
+            u32 *dst = g_frame + (u32)dy * g_stride;
+            unsigned char *src = g->bitmap.buffer + by * (unsigned int)g->bitmap.pitch;
+            for (unsigned int bx = 0; bx < g->bitmap.width; bx++) {
+                int dx = gx + (int)bx;
+                if (dx < 0 || dx >= UI_WIDTH) continue;
+                u8 a = src[bx];
+                if (a == 0) continue;
+                if (a == 255) {
+                    dst[dx] = rgba(cr, cg, cb, 255);
+                } else {
+                    u32 bg = dst[dx];
+                    u8 br = bg & 0xFF, bgc = (bg >> 8) & 0xFF, bb = (bg >> 16) & 0xFF;
+                    u8 nr = (u8)((cr * a + br * (255 - a)) / 255);
+                    u8 ng = (u8)((cg * a + bgc * (255 - a)) / 255);
+                    u8 nb = (u8)((cb * a + bb * (255 - a)) / 255);
+                    dst[dx] = rgba(nr, ng, nb, 255);
+                }
+            }
+        }
+        pen_x += (int)(g->advance.x >> 6);
+    }
+}
+
+static void draw_header(const char *subtitle) {
+    fill_rect(0, 0, UI_WIDTH, 86, COL_CARD);
+    fill_rect(0, 84, UI_WIDTH, 2, COL_INDIGO);
+    draw_text(48, 18, 30, COL_TEXT, true, "Roots Launcher");
+    draw_text(305, 25, 18, COL_INDIGO_LT, true, "v" ROOTS_VERSION_STR "  •  Pando Project");
+    if (subtitle) draw_text(48, 54, 16, COL_MUTED, false, subtitle);
+}
+
+static void draw_footer(const char *hints) {
+    fill_rect(0, UI_HEIGHT - 54, UI_WIDTH, 54, COL_CARD);
+    fill_rect(0, UI_HEIGHT - 54, UI_WIDTH, 2, COL_BORDER);
+    draw_text(48, UI_HEIGHT - 38, 17, COL_MUTED, false, hints);
+}
+
+void ui_draw_main(const PandoSystemInfo *info, bool pki_installed,
+                  int selected_idx, const PandoUpdateInfo *upd, const char *toast) {
+    ui_begin_frame();
+    draw_header("Open-Source Switch Launcher (AGPL-3.0)  |  pandoproject.net");
+
+    // Status summary card
+    fill_rect(48, 108, 1184, 96, COL_CARD);
+    stroke_rect(48, 108, 1184, 96, 2, COL_BORDER);
+
+    bool is_pando = (info->mode == PANDO_MODE_PANDO);
+    draw_text(72, 122, 20, COL_MUTED, false, "Current Mode:");
+    draw_text(228, 120, 22, is_pando ? COL_OK : COL_INDIGO_LT, true,
+              is_pando ? "PANDO NETWORK" : "STOCK / NINTENDO");
+
+    char sysline[160];
+    snprintf(sysline, sizeof(sysline), "HOS %s  •  Atmosphere %s  •  %s  •  Client-PKI Fallback: %s",
+             info->hos_display, info->ams_display,
+             (info->boot == PANDO_BOOT_EMUMMC) ? "emuMMC" : "sysNAND",
+             pki_installed ? "INSTALLED" : "OFF");
+    draw_text(72, 160, 17, COL_MUTED, false, sysline);
+
+    // Update banner if available
+    if (upd && upd->update_available) {
+        fill_rect(860, 122, 348, 34, COL_INDIGO);
+        char ustr[96];
+        snprintf(ustr, sizeof(ustr), "Update %s ready! Press Y", upd->latest_tag);
+        draw_text(876, 128, 16, COL_TEXT, true, ustr);
+    }
+
+    // Menu items
+    const char *titles[6] = {
+        "Enable / Refresh Pando Mode",
+        "Return to Stock / Nintendo Mode",
+        pki_installed ? "Uninstall Client-PKI Fallback (network_mitm)"
+                      : "Install Client-PKI Fallback (for blanked serials)",
+        "Quick Start: How to Sign In (EN / ES)",
+        "Diagnostics (Firmware, DNS, Conflicts, Server)",
+        "Check for Updates (GitHub Releases)",
+    };
+    const char *descs[6] = {
+        "Write Pando DNS-MITM hosts, Root CA, and patches. Preserves exosphere.ini if PKI Fallback is active.",
+        "Cleanly remove Pando files, block Nintendo DNS, and keep blank_prodinfo_emummc=1 (recommended).",
+        pando_pki_required_ams_hint(info),
+        "Step-by-step login instructions for first-time users on pandoproject.net.",
+        "Inspect HOS/Atmosphere versions, exosphere.ini, DNS-MITM, residual files, and server reachability.",
+        (upd && upd->checked) ? upd->status_msg : "Check GitHub Releases for a newer version of Roots Launcher.",
+    };
+
+    for (int i = 0; i < 6; i++) {
+        int y = 224 + i * 68;
+        bool sel = (i == selected_idx);
+        fill_rect(48, y, 1184, 58, sel ? COL_CARD_SEL : COL_CARD);
+        stroke_rect(48, y, 1184, 58, sel ? 2 : 1, sel ? COL_INDIGO : COL_BORDER);
+        if (sel) fill_rect(48, y, 6, 58, COL_INDIGO);
+        draw_text(72, y + 8, 19, sel ? COL_TEXT : COL_INDIGO_LT, true, titles[i]);
+        draw_text(72, y + 33, 14, COL_MUTED, false, descs[i]);
+    }
+
+    if (toast && toast[0]) {
+        fill_rect(48, 636, 1184, 24, COL_BG);
+        draw_text(56, 636, 16, COL_OK, true, toast);
+    }
+
+    draw_footer("D-Pad: Navigate   |   A: Select   |   Y: Check/Install Update   |   -: Reboot   |   +: Exit");
+    ui_end_frame();
+}
+
+void ui_draw_quickstart(int page, bool spanish) {
+    ui_begin_frame();
+    draw_header(spanish ? "Guía Rápida — Cómo iniciar sesión en Pando Project"
+                        : "Quick Start — How to Sign In to Pando Project");
+
+    fill_rect(48, 110, 1184, 520, COL_CARD);
+    stroke_rect(48, 110, 1184, 520, 2, COL_INDIGO);
+
+    if (!spanish) {
+        if (page == 0) {
+            draw_text(80, 134, 24, COL_INDIGO_LT, true, "Page 1/2 — Setup & Atmosphere Requirements");
+            draw_text(80, 184, 19, COL_TEXT, true, "1. Create a Pando Project account");
+            draw_text(104, 214, 17, COL_MUTED, false, "Visit https://pandoproject.net on your phone or PC and register for free.");
+            draw_text(80, 260, 19, COL_TEXT, true, "2. Enable Pando Mode in Roots Launcher");
+            draw_text(104, 290, 17, COL_MUTED, false, "Select 'Enable / Refresh Pando Mode' and press A to configure DNS-MITM and Root CA.");
+            draw_text(80, 336, 19, COL_TEXT, true, "3. Blanked Serial? (XAW00000000000) -> Client-PKI Fallback");
+            draw_text(104, 366, 17, COL_MUTED, false, "If blank_prodinfo_emummc=1, install Client-PKI Fallback before rebooting:");
+            draw_text(124, 398, 17, COL_WARN, true, "• HOS 22.5.0 requires Atmosphere 1.11.2");
+            draw_text(124, 426, 17, COL_WARN, true, "• HOS 23.5.0 requires Atmosphere 1.12.3   (HOS 23.6.0+ is safely blocked)");
+            draw_text(104, 462, 17, COL_OK, false, "Roots Launcher keeps your exosphere.ini untouched when Client-PKI Fallback is active.");
+        } else {
+            draw_text(80, 134, 24, COL_INDIGO_LT, true, "Page 2/2 — Reboot & Link Your Switch Profile");
+            draw_text(80, 184, 19, COL_TEXT, true, "4. Reboot your Nintendo Switch");
+            draw_text(104, 214, 17, COL_MUTED, false, "Press '-' in the main menu to reboot so Atmosphere loads the new settings.");
+            draw_text(80, 260, 19, COL_TEXT, true, "5. Link your Pando Account on the Switch");
+            draw_text(104, 290, 17, COL_MUTED, false, "Go to System Settings -> Users -> [Your Profile] -> Link a Nintendo Account.");
+            draw_text(104, 320, 17, COL_MUTED, false, "Choose 'Sign in using an e-mail address or sign-in ID' and log in with your Pando account.");
+            draw_text(80, 370, 19, COL_TEXT, true, "6. Returning to Stock / Nintendo Mode");
+            draw_text(104, 400, 17, COL_MUTED, false, "Select 'Return to Stock / Nintendo Mode' and press A (safe) to keep serial blanked & block Nintendo.");
+            draw_text(80, 460, 17, COL_OK, true, "Tip: Run Diagnostics anytime to check firmware, DNS, conflicts, and server connectivity.");
+        }
+    } else {
+        if (page == 0) {
+            draw_text(80, 134, 24, COL_INDIGO_LT, true, "Página 1/2 — Preparación y Requisitos de Atmosphere");
+            draw_text(80, 184, 19, COL_TEXT, true, "1. Crea tu cuenta en Pando Project");
+            draw_text(104, 214, 17, COL_MUTED, false, "Entra a https://pandoproject.net desde tu teléfono o PC y regístrate gratis.");
+            draw_text(80, 260, 19, COL_TEXT, true, "2. Activa el Modo Pando en Roots Launcher");
+            draw_text(104, 290, 17, COL_MUTED, false, "Elige 'Enable / Refresh Pando Mode' y presiona A para instalar DNS-MITM y Root CA.");
+            draw_text(80, 336, 19, COL_TEXT, true, "3. ¿Serial blanqueado (XAW00000000000)? -> Client-PKI Fallback");
+            draw_text(104, 366, 17, COL_MUTED, false, "Si usas blank_prodinfo_emummc=1, instala Client-PKI Fallback antes de reiniciar:");
+            draw_text(124, 398, 17, COL_WARN, true, "• HOS 22.5.0 requiere Atmosphere 1.11.2");
+            draw_text(124, 426, 17, COL_WARN, true, "• HOS 23.5.0 requiere Atmosphere 1.12.3   (HOS 23.6.0+ bloqueado por seguridad)");
+            draw_text(104, 462, 17, COL_OK, false, "Roots Launcher no modifica tu exosphere.ini cuando Client-PKI Fallback está activo.");
+        } else {
+            draw_text(80, 134, 24, COL_INDIGO_LT, true, "Página 2/2 — Reinicia y Vincula tu Perfil");
+            draw_text(80, 184, 19, COL_TEXT, true, "4. Reinicia tu Nintendo Switch");
+            draw_text(104, 214, 17, COL_MUTED, false, "Presiona '-' en el menú principal para reiniciar y que Atmosphere cargue los cambios.");
+            draw_text(80, 260, 19, COL_TEXT, true, "5. Inicia sesión con tu cuenta de Pando");
+            draw_text(104, 290, 17, COL_MUTED, false, "Ve a Configuración -> Usuarios -> [Tu usuario] -> Vincular una cuenta Nintendo.");
+            draw_text(104, 320, 17, COL_MUTED, false, "Elige 'Iniciar sesión con correo o ID' e ingresa tu cuenta de pandoproject.net.");
+            draw_text(80, 370, 19, COL_TEXT, true, "6. Volver a Modo Stock / Nintendo");
+            draw_text(104, 400, 17, COL_MUTED, false, "Elige 'Return to Stock / Nintendo Mode' y presiona A para mantener el serial blanqueado.");
+            draw_text(80, 460, 17, COL_OK, true, "Tip: Usa Diagnóstico en cualquier momento para verificar firmware, DNS y conexión.");
+        }
+    }
+
+    draw_footer("L / R or Left / Right: Page   |   X: Switch EN / ES   |   B: Back to Menu");
+    ui_end_frame();
+}
+
+void ui_draw_diagnostics(const PandoDiagRow *rows, int count) {
+    ui_begin_frame();
+    draw_header("System & Network Diagnostics");
+
+    for (int i = 0; i < count && i < 10; i++) {
+        int y = 108 + i * 54;
+        fill_rect(48, y, 1184, 46, COL_CARD);
+        stroke_rect(48, y, 1184, 46, 1, COL_BORDER);
+        u32 badge = COL_INDIGO_LT;
+        if (rows[i].level == DIAG_OK) badge = COL_OK;
+        else if (rows[i].level == DIAG_WARN) badge = COL_WARN;
+        else if (rows[i].level == DIAG_ERR) badge = COL_ERR;
+        fill_rect(48, y, 6, 46, badge);
+        draw_text(70, y + 13, 17, COL_TEXT, true, rows[i].label);
+        draw_text(340, y + 13, 16, badge, false, rows[i].value);
+    }
+
+    draw_footer("X: Re-run Diagnostics   |   B: Back to Menu");
+    ui_end_frame();
+}
+
+void ui_draw_stock_confirm(const PandoSystemInfo *info) {
+    ui_begin_frame();
+    draw_header("Return to Stock / Nintendo Mode");
+
+    fill_rect(120, 160, 1040, 360, COL_CARD);
+    stroke_rect(120, 160, 1040, 360, 2, COL_INDIGO);
+
+    draw_text(160, 195, 24, COL_TEXT, true, "Confirm Stock Mode & exosphere.ini Protection");
+    draw_text(160, 245, 18, COL_MUTED, false, "This will remove Pando Root CA, patches, and Client-PKI Fallback, and block Nintendo DNS.");
+
+    if (info->boot == PANDO_BOOT_EMUMMC) {
+        draw_text(160, 305, 19, COL_OK, true, "Press A (Recommended): Set blank_prodinfo_emummc=1 (keep serial blanked)");
+        draw_text(160, 350, 18, COL_WARN, false, "Press Y (Advanced): Set blank_prodinfo_emummc=0 (real PRODINFO on emuMMC)");
+    } else {
+        draw_text(160, 315, 19, COL_OK, true, "Press A: Apply Stock Mode on sysNAND (exosphere.ini is never modified)");
+    }
+    draw_text(160, 435, 17, COL_MUTED, false, "Press B to cancel and return to the main menu.");
+
+    draw_footer("A: Confirm (Safe)   |   Y: Keep Real PRODINFO (emuMMC only)   |   B: Cancel");
+    ui_end_frame();
+}
+
+void ui_draw_modal(const char *title, const char *line1, const char *line2) {
+    ui_begin_frame();
+    draw_header("Roots Launcher");
+    fill_rect(200, 220, 880, 240, COL_CARD);
+    stroke_rect(200, 220, 880, 240, 2, COL_INDIGO);
+    draw_text(240, 260, 24, COL_INDIGO_LT, true, title);
+    if (line1) draw_text(240, 316, 18, COL_TEXT, false, line1);
+    if (line2) draw_text(240, 356, 16, COL_MUTED, false, line2);
+    draw_footer("Please wait...");
+    ui_end_frame();
+}

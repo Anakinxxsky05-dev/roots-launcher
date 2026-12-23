@@ -1,0 +1,11 @@
+build/
+*.elf
+*.nacp
+*.nro
+*.map
+*.o
+*.d
+*.log
+*.zip
+*.rar
+romfs/pki_fallback/*.nsp
