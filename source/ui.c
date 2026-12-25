@@ -38,6 +38,65 @@ static FT_Library g_ft = NULL;
 static FT_Face g_font_reg = NULL;
 static FT_Face g_font_bold = NULL;
 
+// Simple in-memory glyph cache so FreeType only rasterizes each (font, size, codepoint) once.
+#define GLYPH_CACHE_CAP 1024
+typedef struct {
+    u64 key; // (bold << 40) | (size_px << 32) | codepoint
+    bool used;
+    int width;
+    int rows;
+    int left;
+    int top;
+    int advance;
+    u8 *bitmap;
+} CachedGlyph;
+
+static CachedGlyph g_glyph_cache[GLYPH_CACHE_CAP];
+
+static void glyph_cache_clear(void) {
+    for (int i = 0; i < GLYPH_CACHE_CAP; i++) {
+        free(g_glyph_cache[i].bitmap);
+        g_glyph_cache[i].bitmap = NULL;
+        g_glyph_cache[i].used = false;
+    }
+}
+
+static const CachedGlyph *glyph_cache_get(bool bold, int size_px, u32 cp) {
+    u64 key = ((u64)(bold ? 1 : 0) << 40) | ((u64)(size_px & 0xFF) << 32) | (u64)cp;
+    u32 idx = (u32)((key * 2654435761ULL) >> 22) & (GLYPH_CACHE_CAP - 1);
+    for (int probe = 0; probe < GLYPH_CACHE_CAP; probe++) {
+        CachedGlyph *e = &g_glyph_cache[(idx + (u32)probe) & (GLYPH_CACHE_CAP - 1)];
+        if (!e->used) {
+            FT_Face face = (bold && g_font_bold) ? g_font_bold : g_font_reg;
+            if (!face) return NULL;
+            FT_Set_Pixel_Sizes(face, 0, (FT_UInt)size_px);
+            if (FT_Load_Char(face, cp, FT_LOAD_RENDER) != 0) return NULL;
+            FT_GlyphSlot g = face->glyph;
+            e->key = key;
+            e->used = true;
+            e->width = (int)g->bitmap.width;
+            e->rows = (int)g->bitmap.rows;
+            e->left = g->bitmap_left;
+            e->top = g->bitmap_top;
+            e->advance = (int)(g->advance.x >> 6);
+            if (e->width > 0 && e->rows > 0) {
+                size_t bytes = (size_t)e->width * (size_t)e->rows;
+                e->bitmap = (u8 *)malloc(bytes);
+                if (e->bitmap) {
+                    for (int r = 0; r < e->rows; r++) {
+                        memcpy(e->bitmap + (size_t)r * (size_t)e->width,
+                               g->bitmap.buffer + r * g->bitmap.pitch,
+                               (size_t)e->width);
+                    }
+                }
+            }
+            return e;
+        }
+        if (e->key == key) return e;
+    }
+    return NULL;
+}
+
 bool ui_init(void) {
     g_win = nwindowGetDefault();
     if (R_FAILED(framebufferCreate(&g_fb, g_win, UI_WIDTH, UI_HEIGHT, PIXEL_FORMAT_RGBA_8888, 2))) {
@@ -58,6 +117,7 @@ bool ui_init(void) {
 }
 
 void ui_exit(void) {
+    glyph_cache_clear();
     if (g_font_bold && g_font_bold != g_font_reg) FT_Done_Face(g_font_bold);
     if (g_font_reg) FT_Done_Face(g_font_reg);
     if (g_ft) FT_Done_FreeType(g_ft);
@@ -68,10 +128,9 @@ void ui_begin_frame(void) {
     g_frame = (u32 *)framebufferBegin(&g_fb, &g_stride);
     g_stride /= 4;
     if (!g_frame) return;
-    for (u32 y = 0; y < UI_HEIGHT; y++) {
-        u32 *row = g_frame + y * g_stride;
-        for (u32 x = 0; x < UI_WIDTH; x++) row[x] = COL_BG;
-    }
+    // COL_BG is pure black (0xFF000000); alpha isn't needed on opaque XRGB/RGBA scanout,
+    // so memset 0 clears the entire 1280x720 framebuffer in <1 ms.
+    memset(g_frame, 0, (size_t)UI_HEIGHT * (size_t)g_stride * sizeof(u32));
 }
 
 void ui_end_frame(void) {
@@ -118,43 +177,41 @@ static u32 ui_decode_utf8(const char **s) {
 
 static void draw_text(int x, int y, int size_px, u32 col, bool bold, const char *text) {
     if (!g_frame || !text) return;
-    FT_Face face = (bold && g_font_bold) ? g_font_bold : g_font_reg;
-    if (!face) return;
-    FT_Set_Pixel_Sizes(face, 0, (FT_UInt)size_px);
-
     u8 cr = col & 0xFF, cg = (col >> 8) & 0xFF, cb = (col >> 16) & 0xFF;
     int pen_x = x;
     int baseline = y + size_px;
     const char *p = text;
     while (*p) {
         u32 cp = ui_decode_utf8(&p);
-        if (FT_Load_Char(face, cp, FT_LOAD_RENDER) != 0) continue;
-        FT_GlyphSlot g = face->glyph;
-        int gx = pen_x + g->bitmap_left;
-        int gy = baseline - g->bitmap_top;
-        for (unsigned int by = 0; by < g->bitmap.rows; by++) {
-            int dy = gy + (int)by;
-            if (dy < 0 || dy >= UI_HEIGHT) continue;
-            u32 *dst = g_frame + (u32)dy * g_stride;
-            unsigned char *src = g->bitmap.buffer + by * (unsigned int)g->bitmap.pitch;
-            for (unsigned int bx = 0; bx < g->bitmap.width; bx++) {
-                int dx = gx + (int)bx;
-                if (dx < 0 || dx >= UI_WIDTH) continue;
-                u8 a = src[bx];
-                if (a == 0) continue;
-                if (a == 255) {
-                    dst[dx] = rgba(cr, cg, cb, 255);
-                } else {
-                    u32 bg = dst[dx];
-                    u8 br = bg & 0xFF, bgc = (bg >> 8) & 0xFF, bb = (bg >> 16) & 0xFF;
-                    u8 nr = (u8)((cr * a + br * (255 - a)) / 255);
-                    u8 ng = (u8)((cg * a + bgc * (255 - a)) / 255);
-                    u8 nb = (u8)((cb * a + bb * (255 - a)) / 255);
-                    dst[dx] = rgba(nr, ng, nb, 255);
+        const CachedGlyph *g = glyph_cache_get(bold, size_px, cp);
+        if (!g) continue;
+        if (g->bitmap) {
+            int gx = pen_x + g->left;
+            int gy = baseline - g->top;
+            for (int by = 0; by < g->rows; by++) {
+                int dy = gy + by;
+                if (dy < 0 || dy >= UI_HEIGHT) continue;
+                u32 *dst = g_frame + (u32)dy * g_stride;
+                const u8 *src = g->bitmap + (size_t)by * (size_t)g->width;
+                for (int bx = 0; bx < g->width; bx++) {
+                    int dx = gx + bx;
+                    if (dx < 0 || dx >= UI_WIDTH) continue;
+                    u8 a = src[bx];
+                    if (a == 0) continue;
+                    if (a == 255) {
+                        dst[dx] = rgba(cr, cg, cb, 255);
+                    } else {
+                        u32 bg = dst[dx];
+                        u8 br = bg & 0xFF, bgc = (bg >> 8) & 0xFF, bb = (bg >> 16) & 0xFF;
+                        u8 nr = (u8)((cr * a + br * (255 - a)) / 255);
+                        u8 ng = (u8)((cg * a + bgc * (255 - a)) / 255);
+                        u8 nb = (u8)((cb * a + bb * (255 - a)) / 255);
+                        dst[dx] = rgba(nr, ng, nb, 255);
+                    }
                 }
             }
         }
-        pen_x += (int)(g->advance.x >> 6);
+        pen_x += g->advance;
     }
 }
 

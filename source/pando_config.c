@@ -18,6 +18,8 @@
 #define SPL_CFG_EXOSPHERE_API_VER  ((SplConfigItem)65000)
 #define SPL_CFG_EXOSPHERE_EMUMMC   ((SplConfigItem)65007)
 
+#include <time.h>
+
 static const char *kBrowserCaPaths[] = {
     "sdmc:/atmosphere/contents/0100000000000803/romfs/browser/RootCaEtc.pem",
     "sdmc:/atmosphere/contents/0100000000000803/romfs/browser/RootCaSdkAdditional.pem",
@@ -41,6 +43,13 @@ void pando_trace(const char *fmt, ...) {
     pando_ensure_dir("sdmc:/switch/roots-launcher");
     FILE *f = fopen(PANDO_TRACE_LOG, "ab");
     if (!f) return;
+    time_t now = time(NULL);
+    struct tm *tm = localtime(&now);
+    if (tm) {
+        fprintf(f, "[%04d-%02d-%02d %02d:%02d:%02d] ",
+                tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday,
+                tm->tm_hour, tm->tm_min, tm->tm_sec);
+    }
     va_list ap;
     va_start(ap, fmt);
     vfprintf(f, fmt, ap);

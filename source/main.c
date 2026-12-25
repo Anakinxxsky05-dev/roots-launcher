@@ -45,6 +45,11 @@ int main(int argc, char **argv) {
     PandoSystemInfo info;
     pando_query_system_info(&info);
     bool pki_installed = pando_pki_is_installed();
+    pando_trace("=== Roots Launcher v%s started ===", ROOTS_VERSION_STR);
+    pando_trace("sys: HOS=%s AMS=%s boot=%d mode=%s pki=%d blank_emu=%d",
+                info.hos_display, info.ams_display, (int)info.boot,
+                info.mode == PANDO_MODE_PANDO ? "PANDO" : "STOCK",
+                (int)pki_installed, info.blank_prodinfo_emummc);
 
     PandoUpdateInfo upd;
     memset(&upd, 0, sizeof(upd));
@@ -133,10 +138,15 @@ int main(int argc, char **argv) {
                     ui_draw_modal("Running Diagnostics", "Checking firmware, DNS, conflicts, and server...", NULL);
                     pando_query_system_info(&info);
                     diag_count = pando_diag_run(&info, diag_rows, PANDO_DIAG_MAX_ROWS);
+                    pando_trace("diag: ran %d checks", diag_count);
+                    for (int i = 0; i < diag_count; i++) {
+                        pando_trace("diag[%d]: %s = %s (lvl=%d)", i, diag_rows[i].label, diag_rows[i].value, (int)diag_rows[i].level);
+                    }
                     screen = SCR_DIAG;
                 } else if (selected == 5) {
                     ui_draw_modal("Checking for Updates", "Querying GitHub Releases...", NULL);
                     pando_updater_check(&upd);
+                    pando_trace("updater: %s (avail=%d tag=%s)", upd.status_msg, (int)upd.update_available, upd.latest_tag);
                     snprintf(toast, sizeof(toast), "%s", upd.status_msg);
                 }
             }
