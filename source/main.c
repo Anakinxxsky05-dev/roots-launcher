@@ -56,10 +56,16 @@ int main(int argc, char **argv) {
     int qs_page = 0;
     bool qs_spanish = false;
     char toast[160] = "";
+    bool dirty = true;
 
     while (appletMainLoop()) {
         padUpdate(&pad);
         u64 k = padGetButtonsDown(&pad);
+
+        if (k == 0 && !dirty) {
+            svcSleepThread(16000000ULL); // ~60 Hz input polling when idle
+            continue;
+        }
 
         if (screen == SCR_MAIN) {
             if (k & HidNpadButton_Plus) break;
@@ -68,10 +74,11 @@ int main(int argc, char **argv) {
                 svcSleepThread(900000000ULL);
                 pando_reboot_console();
             }
-            if (k & HidNpadButton_AnyUp) selected = (selected + 5) % 6;
-            if (k & HidNpadButton_AnyDown) selected = (selected + 1) % 6;
+            if (k & HidNpadButton_AnyUp) { selected = (selected + 5) % 6; dirty = true; }
+            if (k & HidNpadButton_AnyDown) { selected = (selected + 1) % 6; dirty = true; }
 
             if (k & HidNpadButton_Y) {
+                dirty = true;
                 if (upd.update_available) {
                     ui_draw_modal("Installing Update", "Downloading latest Roots Launcher from GitHub...", upd.latest_tag);
                     char err[128] = {0};
@@ -89,6 +96,7 @@ int main(int argc, char **argv) {
             }
 
             if (k & HidNpadButton_A) {
+                dirty = true;
                 char err[128] = {0};
                 if (selected == 0) {
                     ui_draw_modal("Applying Pando Mode", "Writing DNS-MITM hosts, Root CA, and patches...", NULL);
@@ -133,29 +141,32 @@ int main(int argc, char **argv) {
                 }
             }
 
-            if (screen == SCR_MAIN) {
+            if (screen == SCR_MAIN && dirty) {
                 ui_draw_main(&info, pki_installed, selected, &upd, toast);
+                dirty = false;
             }
 
         } else if (screen == SCR_QUICKSTART) {
-            if (k & (HidNpadButton_B | HidNpadButton_Plus)) screen = SCR_MAIN;
-            if (k & (HidNpadButton_AnyLeft | HidNpadButton_L)) qs_page = (qs_page + 1) % 2;
-            if (k & (HidNpadButton_AnyRight | HidNpadButton_R)) qs_page = (qs_page + 1) % 2;
-            if (k & HidNpadButton_X) qs_spanish = !qs_spanish;
-            if (screen == SCR_QUICKSTART) ui_draw_quickstart(qs_page, qs_spanish);
+            if (k & (HidNpadButton_B | HidNpadButton_Plus)) { screen = SCR_MAIN; dirty = true; }
+            if (k & (HidNpadButton_AnyLeft | HidNpadButton_L)) { qs_page = (qs_page + 1) % 2; dirty = true; }
+            if (k & (HidNpadButton_AnyRight | HidNpadButton_R)) { qs_page = (qs_page + 1) % 2; dirty = true; }
+            if (k & HidNpadButton_X) { qs_spanish = !qs_spanish; dirty = true; }
+            if (screen == SCR_QUICKSTART && dirty) { ui_draw_quickstart(qs_page, qs_spanish); dirty = false; }
 
         } else if (screen == SCR_DIAG) {
-            if (k & (HidNpadButton_B | HidNpadButton_Plus)) screen = SCR_MAIN;
+            if (k & (HidNpadButton_B | HidNpadButton_Plus)) { screen = SCR_MAIN; dirty = true; }
             if (k & HidNpadButton_X) {
                 ui_draw_modal("Running Diagnostics", "Re-checking firmware, DNS, conflicts, and server...", NULL);
                 pando_query_system_info(&info);
                 diag_count = pando_diag_run(&info, diag_rows, PANDO_DIAG_MAX_ROWS);
+                dirty = true;
             }
-            if (screen == SCR_DIAG) ui_draw_diagnostics(diag_rows, diag_count);
+            if (screen == SCR_DIAG && dirty) { ui_draw_diagnostics(diag_rows, diag_count); dirty = false; }
 
         } else if (screen == SCR_STOCK_CONFIRM) {
             if (k & (HidNpadButton_B | HidNpadButton_Plus)) {
                 screen = SCR_MAIN;
+                dirty = true;
             } else if (k & (HidNpadButton_A | HidNpadButton_Y)) {
                 bool blank = (k & HidNpadButton_A) != 0;
                 char err[128] = {0};
@@ -168,8 +179,9 @@ int main(int argc, char **argv) {
                     snprintf(toast, sizeof(toast), "Error: %s", err);
                 }
                 screen = SCR_MAIN;
+                dirty = true;
             }
-            if (screen == SCR_STOCK_CONFIRM) ui_draw_stock_confirm(&info);
+            if (screen == SCR_STOCK_CONFIRM && dirty) { ui_draw_stock_confirm(&info); dirty = false; }
         }
     }
 
