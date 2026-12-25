@@ -56,7 +56,9 @@ export INCLUDE := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) \
 export LIBPATHS := $(foreach dir,$(LIBDIRS),-L$(dir)/lib)
 
 export BUILD_EXEFS_SRC := $(TOPDIR)/$(EXEFS_SRC)
-export _ROMFS := $(ROMFS)
+export NROFLAGS += --icon=$(CURDIR)/$(APP_ICON)
+export NROFLAGS += --nacp=$(CURDIR)/$(TARGET).nacp
+export NROFLAGS += --romfsdir=$(CURDIR)/$(ROMFS)
 
 .PHONY: $(BUILD) clean all
 
