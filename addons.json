@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "addons": [
+    {
+      "id": "ssbu_pando_deluxe",
+      "name": "Smash Ultimate — Pando Online Deluxe",
+      "title_id": "01006A800016E000",
+      "version": "pando-v2.0.0-pia3-test.1",
+      "license": "AGPL-3.0",
+      "repo": "https://github.com/denebblue/ssbu-online-deluxe",
+      "downloads": [
+        {
+          "type": "zip_exefs",
+          "name": "Skyline",
+          "url": "https://github.com/skyline-dev/skyline/releases/download/beta/skyline.zip",
+          "dest": "sdmc:/atmosphere/contents/01006A800016E000/exefs"
+        },
+        {
+          "type": "zip_sd",
+          "name": "ARCropolis",
+          "url": "https://github.com/Raytwo/ARCropolis/releases/download/v4.1.4/release.zip",
+          "dest": "sdmc:/"
+        },
+        {
+          "type": "zip_plugins",
+          "name": "SsbuSync (API 3)",
+          "url": "https://github.com/project-ultelier/smash-ultelier/releases/download/v2.0.0/ssbusync.zip",
+          "dest": "sdmc:/atmosphere/contents/01006A800016E000/romfs/skyline/plugins"
+        },
+        {
+          "type": "file",
+          "name": "nro-hook",
+          "url": "https://github.com/ultimate-research/nro-hook-plugin/releases/download/v0.4.0/libnro_hook.nro",
+          "dest": "sdmc:/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libnro_hook.nro"
+        },
+        {
+          "type": "file",
+          "name": "Smashline",
+          "url": "https://github.com/HDR-Development/smashline/releases/download/v2.0.1/libsmashline_plugin.nro",
+          "dest": "sdmc:/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libsmashline_plugin.nro"
+        },
+        {
+          "type": "file",
+          "name": "imgui-smash",
+          "url": "https://github.com/Coolsonickirby/imgui-smash/releases/download/v1.1.0/libimgui_smash.nro",
+          "dest": "sdmc:/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libimgui_smash.nro"
+        },
+        {
+          "type": "file",
+          "name": "ssbu-pia-manager",
+          "url": "https://github.com/project-ultelier/ssbu-pia-interface/releases/download/v2.0.0/libssbu_pia_manager.nro",
+          "dest": "sdmc:/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libssbu_pia_manager.nro"
+        },
+        {
+          "type": "file",
+          "name": "SSBU Online Deluxe (Pando)",
+          "url": "https://github.com/denebblue/ssbu-online-deluxe/releases/download/pando-v2.0.0-pia3-test.1/libssbu_online_deluxe.nro",
+          "dest": "sdmc:/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libssbu_online_deluxe.nro"
+        }
+      ]
+    }
+  ]
+}

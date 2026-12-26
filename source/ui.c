@@ -215,12 +215,30 @@ static void draw_text(int x, int y, int size_px, u32 col, bool bold, const char 
     }
 }
 
-static void draw_header(const char *subtitle) {
+static void draw_header_tabs(const char *subtitle, int active_tab) {
     fill_rect(0, 0, UI_WIDTH, 86, COL_CARD);
     fill_rect(0, 84, UI_WIDTH, 2, COL_INDIGO);
     draw_text(48, 18, 30, COL_TEXT, true, "Roots Launcher");
     draw_text(305, 25, 18, COL_INDIGO_LT, true, "v" ROOTS_VERSION_STR "  •  Pando Project");
     if (subtitle) draw_text(48, 54, 16, COL_MUTED, false, subtitle);
+
+    if (active_tab >= 0) {
+        // Tab pills on the right: [ Main ]  [ Add-ons ]  (L / R)
+        int tx1 = 918, tx2 = 1068, ty = 22, tw = 136, th = 42;
+        bool t0 = (active_tab == 0);
+        bool t1 = (active_tab == 1);
+        fill_rect(tx1, ty, tw, th, t0 ? COL_INDIGO : COL_BG);
+        stroke_rect(tx1, ty, tw, th, 1, t0 ? COL_INDIGO : COL_BORDER);
+        draw_text(tx1 + 36, ty + 11, 17, t0 ? COL_TEXT : COL_MUTED, true, "Main");
+
+        fill_rect(tx2, ty, tw, th, t1 ? COL_INDIGO : COL_BG);
+        stroke_rect(tx2, ty, tw, th, 1, t1 ? COL_INDIGO : COL_BORDER);
+        draw_text(tx2 + 24, ty + 11, 17, t1 ? COL_TEXT : COL_MUTED, true, "Add-ons");
+    }
+}
+
+static void draw_header(const char *subtitle) {
+    draw_header_tabs(subtitle, -1);
 }
 
 static void draw_footer(const char *hints) {
@@ -232,7 +250,7 @@ static void draw_footer(const char *hints) {
 void ui_draw_main(const PandoSystemInfo *info, bool pki_installed,
                   int selected_idx, const PandoUpdateInfo *upd, const char *toast) {
     ui_begin_frame();
-    draw_header("Open-Source Switch Launcher (AGPL-3.0)  |  pandoproject.net");
+    draw_header_tabs("Open-Source Switch Launcher (AGPL-3.0)  |  pandoproject.net", 0);
 
     // Status summary card
     fill_rect(48, 108, 1184, 96, COL_CARD);
@@ -292,7 +310,73 @@ void ui_draw_main(const PandoSystemInfo *info, bool pki_installed,
         draw_text(56, 636, 16, COL_OK, true, toast);
     }
 
-    draw_footer("D-Pad: Navigate   |   A: Select   |   Y: Check/Install Update   |   -: Reboot   |   +: Exit");
+    draw_footer("D-Pad: Navigate  |  A: Select  |  L/R: Add-ons  |  Y: Update  |  -: Reboot  |  +: Exit");
+    ui_end_frame();
+}
+
+void ui_draw_addons(const PandoSystemInfo *info, bool ssbu_installed, int stale_count,
+                    int selected_idx, const char *toast) {
+    ui_begin_frame();
+    draw_header_tabs("Optional Community Add-ons (Downloaded on-demand from official GitHub releases)", 1);
+
+    // Info banner
+    fill_rect(48, 108, 1184, 72, COL_CARD);
+    stroke_rect(48, 108, 1184, 72, 2, COL_BORDER);
+    char hdr[160];
+    snprintf(hdr, sizeof(hdr), "Active Mode: %s  •  Add-ons install directly from upstream open-source releases (no bundled third-party binaries)",
+             (info->mode == PANDO_MODE_PANDO) ? "PANDO NETWORK" : "STOCK / NINTENDO");
+    draw_text(72, 134, 16, COL_MUTED, false, hdr);
+
+    char stale_title[96];
+    char stale_desc[140];
+    if (stale_count > 0) {
+        snprintf(stale_title, sizeof(stale_title), "Stale Files Cleaner  [%d legacy item(s) found]", stale_count);
+        snprintf(stale_desc, sizeof(stale_desc), "Clean old Prelude/Nextendo leftovers (olsc_cloud, romfs_metadata.bin, legacy patches).");
+    } else {
+        snprintf(stale_title, sizeof(stale_title), "Stale Files Cleaner  [Clean]");
+        snprintf(stale_desc, sizeof(stale_desc), "No legacy Prelude/Nextendo leftovers detected on your SD card.");
+    }
+
+    const char *titles[6] = {
+        ssbu_installed ? "Smash Ultimate — Pando Online Deluxe  [INSTALLED]"
+                       : "Smash Ultimate — Pando Online Deluxe  [NOT INSTALLED]",
+        stale_title,
+        "Reserved Slot — Future Add-on",
+        "Reserved Slot — Future Add-on",
+        "Reserved Slot — Future Add-on",
+        "Reserved Slot — Future Add-on",
+    };
+    const char *descs[6] = {
+        ssbu_installed ? "denebblue/ssbu-online-deluxe (AGPL-3.0). Press A to Reinstall/Update, or X to Uninstall."
+                       : "Downloads Skyline, ARCropolis, SsbuSync API 3, nro-hook, Smashline, imgui, PIA & Pando Online Deluxe.",
+        stale_desc,
+        "Available space for upcoming Pando Network game add-ons and tools.",
+        "Available space for upcoming Pando Network game add-ons and tools.",
+        "Available space for upcoming Pando Network game add-ons and tools.",
+        "Available space for upcoming Pando Network game add-ons and tools.",
+    };
+
+    for (int i = 0; i < 6; i++) {
+        int y = 200 + i * 70;
+        bool sel = (i == selected_idx);
+        bool reserved = (i >= 2);
+        fill_rect(48, y, 1184, 60, sel ? COL_CARD_SEL : COL_CARD);
+        stroke_rect(48, y, 1184, 60, sel ? 2 : 1, sel ? COL_INDIGO : COL_BORDER);
+        if (sel) fill_rect(48, y, 6, 60, COL_INDIGO);
+
+        u32 tcol = reserved ? COL_MUTED : (sel ? COL_TEXT : COL_INDIGO_LT);
+        if (i == 0 && ssbu_installed) tcol = COL_OK;
+        if (i == 1 && stale_count > 0) tcol = COL_WARN;
+        draw_text(72, y + 9, 19, tcol, !reserved, titles[i]);
+        draw_text(72, y + 35, 14, COL_MUTED, false, descs[i]);
+    }
+
+    if (toast && toast[0]) {
+        fill_rect(48, 636, 1184, 24, COL_BG);
+        draw_text(56, 636, 16, COL_OK, true, toast);
+    }
+
+    draw_footer("D-Pad: Navigate  |  A: Install / Run  |  X: Uninstall Selected  |  L/R: Main Menu  |  +: Exit");
     ui_end_frame();
 }
 
@@ -408,5 +492,29 @@ void ui_draw_modal(const char *title, const char *line1, const char *line2) {
     if (line1) draw_text(240, 316, 18, COL_TEXT, false, line1);
     if (line2) draw_text(240, 356, 16, COL_MUTED, false, line2);
     draw_footer("Please wait...");
+    ui_end_frame();
+}
+
+void ui_draw_progress(const char *title, int step, int total, const char *detail) {
+    ui_begin_frame();
+    draw_header("Roots Launcher — Add-ons");
+    fill_rect(180, 200, 920, 280, COL_CARD);
+    stroke_rect(180, 200, 920, 280, 2, COL_INDIGO);
+    draw_text(220, 236, 24, COL_INDIGO_LT, true, title);
+
+    char step_str[64];
+    snprintf(step_str, sizeof(step_str), "Step %d of %d", step, total);
+    draw_text(220, 282, 18, COL_TEXT, true, step_str);
+    if (detail) draw_text(220, 316, 16, COL_MUTED, false, detail);
+
+    // Progress bar
+    int bx = 220, by = 374, bw = 840, bh = 22;
+    fill_rect(bx, by, bw, bh, COL_BG);
+    stroke_rect(bx, by, bw, bh, 1, COL_BORDER);
+    int fill_w = (total > 0) ? (bw * step) / total : 0;
+    if (fill_w > bw) fill_w = bw;
+    if (fill_w > 0) fill_rect(bx + 2, by + 2, fill_w - 4 > 0 ? fill_w - 4 : fill_w, bh - 4, COL_INDIGO);
+
+    draw_footer("Downloading from official GitHub releases... Please do not turn off the console.");
     ui_end_frame();
 }

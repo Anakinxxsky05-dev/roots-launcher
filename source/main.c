@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Pando Project
 // SPDX-License-Identifier: AGPL-3.0-only
 
+#include "pando_addons.h"
 #include "pando_config.h"
 #include "pando_diag.h"
 #include "pando_pki.h"
@@ -15,10 +16,15 @@
 
 typedef enum {
     SCR_MAIN = 0,
+    SCR_ADDONS,
     SCR_QUICKSTART,
     SCR_DIAG,
     SCR_STOCK_CONFIRM,
 } AppScreen;
+
+static void on_ssbu_progress(int step, int total, const char *label) {
+    ui_draw_progress("Installing Smash Ultimate — Pando Online Deluxe", step, total, label);
+}
 
 int main(int argc, char **argv) {
     const char *self_nro = (argc > 0 && argv[0]) ? argv[0] : "";
@@ -45,11 +51,13 @@ int main(int argc, char **argv) {
     PandoSystemInfo info;
     pando_query_system_info(&info);
     bool pki_installed = pando_pki_is_installed();
+    bool ssbu_installed = pando_addon_ssbu_is_installed();
+    int stale_count = pando_stale_count();
     pando_trace("=== Roots Launcher v%s started ===", ROOTS_VERSION_STR);
-    pando_trace("sys: HOS=%s AMS=%s boot=%d mode=%s pki=%d blank_emu=%d",
+    pando_trace("sys: HOS=%s AMS=%s boot=%d mode=%s pki=%d ssbu=%d stale=%d blank_emu=%d",
                 info.hos_display, info.ams_display, (int)info.boot,
                 info.mode == PANDO_MODE_PANDO ? "PANDO" : "STOCK",
-                (int)pki_installed, info.blank_prodinfo_emummc);
+                (int)pki_installed, (int)ssbu_installed, stale_count, info.blank_prodinfo_emummc);
 
     PandoUpdateInfo upd;
     memset(&upd, 0, sizeof(upd));
@@ -58,6 +66,7 @@ int main(int argc, char **argv) {
 
     AppScreen screen = SCR_MAIN;
     int selected = 0;
+    int addon_sel = 0;
     int qs_page = 0;
     bool qs_spanish = false;
     char toast[160] = "";
@@ -81,6 +90,12 @@ int main(int argc, char **argv) {
             }
             if (k & HidNpadButton_AnyUp) { selected = (selected + 5) % 6; dirty = true; }
             if (k & HidNpadButton_AnyDown) { selected = (selected + 1) % 6; dirty = true; }
+            if (k & (HidNpadButton_R | HidNpadButton_L)) {
+                ssbu_installed = pando_addon_ssbu_is_installed();
+                stale_count = pando_stale_count();
+                screen = SCR_ADDONS;
+                dirty = true;
+            }
 
             if (k & HidNpadButton_Y) {
                 dirty = true;
@@ -153,6 +168,53 @@ int main(int argc, char **argv) {
 
             if (screen == SCR_MAIN && dirty) {
                 ui_draw_main(&info, pki_installed, selected, &upd, toast);
+                dirty = false;
+            }
+
+        } else if (screen == SCR_ADDONS) {
+            if (k & HidNpadButton_Plus) break;
+            if (k & (HidNpadButton_L | HidNpadButton_R | HidNpadButton_B)) {
+                screen = SCR_MAIN;
+                dirty = true;
+            }
+            if (k & HidNpadButton_AnyUp) { addon_sel = (addon_sel + 5) % 6; dirty = true; }
+            if (k & HidNpadButton_AnyDown) { addon_sel = (addon_sel + 1) % 6; dirty = true; }
+
+            if (k & HidNpadButton_A) {
+                dirty = true;
+                char err[160] = {0};
+                if (addon_sel == 0) {
+                    if (pando_addon_ssbu_install(on_ssbu_progress, err, sizeof(err))) {
+                        ssbu_installed = true;
+                        snprintf(toast, sizeof(toast), "Smash Ultimate — Pando Online Deluxe installed!");
+                    } else {
+                        snprintf(toast, sizeof(toast), "Smash Add-on error: %s", err);
+                    }
+                } else if (addon_sel == 1) {
+                    ui_draw_modal("Stale Files Cleaner", "Scanning and removing legacy Prelude/Nextendo files...", NULL);
+                    pando_stale_clean(toast, sizeof(toast));
+                    stale_count = pando_stale_count();
+                } else {
+                    snprintf(toast, sizeof(toast), "This Add-on slot is reserved for future Pando Network tools.");
+                }
+            }
+
+            if (k & HidNpadButton_X) {
+                if (addon_sel == 0 && ssbu_installed) {
+                    dirty = true;
+                    char err[128] = {0};
+                    ui_draw_modal("Uninstalling Smash Add-on", "Removing 01006A800016E000 mod files...", NULL);
+                    if (pando_addon_ssbu_uninstall(err, sizeof(err))) {
+                        ssbu_installed = false;
+                        snprintf(toast, sizeof(toast), "Smash Ultimate — Pando Online Deluxe uninstalled.");
+                    } else {
+                        snprintf(toast, sizeof(toast), "Uninstall error: %s", err);
+                    }
+                }
+            }
+
+            if (screen == SCR_ADDONS && dirty) {
+                ui_draw_addons(&info, ssbu_installed, stale_count, addon_sel, toast);
                 dirty = false;
             }
 

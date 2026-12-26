@@ -33,7 +33,7 @@ ASFLAGS := -g $(ARCH)
 LDFLAGS  = -specs=$(DEVKITPRO)/libnx/switch.specs -g $(ARCH) -Wl,-Map,$(notdir $*.map)
 
 LIBS    := -lcurl -lmbedtls -lmbedx509 -lmbedcrypto \
-           -lfreetype -lharfbuzz -lpng16 -lbz2 -lz -lnx -lm
+           -lfreetype -lharfbuzz -lpng16 -lbz2 -lminizip -lz -lnx -lm
 LIBDIRS := $(PORTLIBS) $(LIBNX)
 
 ifneq ($(BUILD),$(notdir $(CURDIR)))

@@ -16,9 +16,21 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install required portlibs
+      - name: Install required portlibs and tools
         run: |
-          dkp-pacman -Syu --noconfirm switch-freetype switch-harfbuzz switch-libpng switch-bzip2 switch-zlib switch-curl switch-mbedtls
+          apt-get update && apt-get install -y curl unzip
+          dkp-pacman -Syu --noconfirm switch-freetype switch-harfbuzz switch-libpng switch-bzip2 switch-zlib switch-minizip switch-curl switch-mbedtls
+
+      - name: Fetch open-source Client-PKI Fallback binaries (network_mitm)
+        run: |
+          mkdir -p romfs/pki_fallback /tmp/pki_hos22
+          curl -fSL "https://github.com/W-874/network_mitm/releases/download/v2.0.0-account-link-fallback/network_mitm-account-link-fallback-v2-system-only.zip" -o /tmp/pki_hos22.zip
+          unzip -o /tmp/pki_hos22.zip -d /tmp/pki_hos22
+          NSP22=$(find /tmp/pki_hos22 -name "exefs.nsp" | head -n 1)
+          test -n "$NSP22"
+          cp "$NSP22" romfs/pki_fallback/exefs_hos22.nsp
+          curl -fSL "https://github.com/Anakinxxsky05-dev/network_mitm/releases/download/v2.1.0-hos2350/exefs_hos23.nsp" -o romfs/pki_fallback/exefs_hos23.nsp
+          ls -lh romfs/pki_fallback/exefs_hos22.nsp romfs/pki_fallback/exefs_hos23.nsp
 
       - name: Build roots-launcher.nro
         run: |
