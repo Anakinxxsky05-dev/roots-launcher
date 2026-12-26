@@ -41,19 +41,27 @@ static bool write_network_mitm_section(bool enable, bool hos23) {
         "[network_mitm]\n"
         "enable_ssl = u8!0x1\n"
         "targeted_device_pki_mode = u8!0x1\n"
+        "mitm_program_ids = str!0100000000000025 010000000000001E 010000000000002F\n"
+        "trace_internal_pki = u8!0x1\n"
         "enable_device_cert_fallback = u8!0x1\n"
         "device_cert_fallback_program_ids = str!0100000000000025 010000000000001E 010000000000002F\n"
         "enable_account_link_diagnostic = u8!0x0\n"
-        "should_mitm_all = u8!0x0\n";
+        "should_mitm_all = u8!0x0\n"
+        "should_dump_ssl_traffic = u8!0x0\n"
+        "should_disable_ssl_verification = u8!0x0\n";
 
     static const char *kHos23Enabled =
         "[network_mitm]\n"
         "enable_ssl = u8!0x1\n"
         "targeted_device_pki_mode = u8!0x1\n"
+        "mitm_program_ids = str!0100000000000025 010000000000001E 010000000000002F 0100000000000030\n"
+        "trace_internal_pki = u8!0x1\n"
         "enable_device_cert_fallback = u8!0x1\n"
         "device_cert_fallback_program_ids = str!0100000000000025 010000000000001E 010000000000002F 0100000000000030\n"
         "enable_account_link_diagnostic = u8!0x0\n"
-        "should_mitm_all = u8!0x0\n";
+        "should_mitm_all = u8!0x0\n"
+        "should_dump_ssl_traffic = u8!0x0\n"
+        "should_disable_ssl_verification = u8!0x0\n";
 
     static const char *kDisabled =
         "[network_mitm]\n"
