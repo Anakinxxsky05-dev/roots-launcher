@@ -164,6 +164,37 @@ bool pando_addon_ssbu_is_installed(void) {
            pando_file_exists(SSBU_PLUGINS "/libssbu_online_deluxe.nro");
 }
 
+static void ensure_saltysd_ssbu_exception(void) {
+    if (!pando_file_exists("sdmc:/atmosphere/contents/0000000000534C56") &&
+        !pando_file_exists("sdmc:/SaltySD")) {
+        return;
+    }
+    const char *exc_path = "sdmc:/SaltySD/exceptions.txt";
+    char *txt = pando_read_text(exc_path, NULL);
+    if (txt) {
+        if (strstr(txt, "01006A800016E000") != NULL || strstr(txt, "01006a800016e000") != NULL) {
+            free(txt);
+            return;
+        }
+        size_t len = strlen(txt);
+        char *out = (char *)malloc(len + 32);
+        if (out) {
+            snprintf(out, len + 32, "%s%sX01006A800016E000\n",
+                     txt, (len > 0 && txt[len - 1] != '\n') ? "\n" : "");
+            if (pando_write_text(exc_path, out)) {
+                pando_trace("addon_ssbu: added X01006A800016E000 to %s (SaltyNX conflict guard)", exc_path);
+            }
+            free(out);
+        }
+        free(txt);
+    } else {
+        pando_ensure_dir("sdmc:/SaltySD");
+        if (pando_write_text(exc_path, "X01006A800016E000\n")) {
+            pando_trace("addon_ssbu: created %s with X01006A800016E000 (SaltyNX conflict guard)", exc_path);
+        }
+    }
+}
+
 bool pando_addon_ssbu_install(PandoAddonProgressFn cb, char *err_buf, size_t err_cap) {
     pando_trace("addon_ssbu: install start");
     pando_ensure_dir(SSBU_EXEFS);
@@ -244,6 +275,7 @@ bool pando_addon_ssbu_install(PandoAddonProgressFn cb, char *err_buf, size_t err
     }
 
     pando_remove_tree(ADDON_TMP_DIR);
+    ensure_saltysd_ssbu_exception();
     fsdevCommitDevice("sdmc");
     pando_trace("addon_ssbu: install complete");
     return true;

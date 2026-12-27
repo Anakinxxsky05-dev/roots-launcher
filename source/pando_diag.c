@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "pando_diag.h"
+#include "pando_addons.h"
 #include "pando_pki.h"
 
 #include <arpa/inet.h>
@@ -130,8 +131,18 @@ int pando_diag_run(const PandoSystemInfo *info, PandoDiagRow *rows, int max_rows
     char *def_hosts = pando_read_text(PANDO_HOSTS_DEFAULT, NULL);
     bool def_conflict = def_hosts && strstr(def_hosts, "127.0.0.1") != NULL && info->mode == PANDO_MODE_PANDO;
     free(def_hosts);
+    bool salty_conflict = false;
+    if (pando_addon_ssbu_is_installed() && pando_file_exists("sdmc:/atmosphere/contents/0000000000534C56")) {
+        char *exc = pando_read_text("sdmc:/SaltySD/exceptions.txt", NULL);
+        if (!exc || (strstr(exc, "01006A800016E000") == NULL && strstr(exc, "01006a800016e000") == NULL)) {
+            salty_conflict = true;
+        }
+        free(exc);
+    }
     if (legacy_meta) {
         add_row(rows, &n, max_rows, "Residual / Conflicts", "Legacy romfs_metadata.bin found — re-apply Pando Mode", DIAG_ERR);
+    } else if (salty_conflict) {
+        add_row(rows, &n, max_rows, "Residual / Conflicts", "SaltyNX active without Smash exception — reinstall Smash Add-on", DIAG_WARN);
     } else if (def_conflict) {
         add_row(rows, &n, max_rows, "Residual / Conflicts", "default.txt has 127.0.0.1 rules (check for DNS conflicts)", DIAG_WARN);
     } else {
