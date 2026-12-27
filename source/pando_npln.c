@@ -87,6 +87,18 @@ static bool json_get_str(const char *src, const char *key, char *out, size_t cap
     return i > 0;
 }
 
+static int json_get_int(const char *src, const char *key, int fallback) {
+    char pat[96];
+    snprintf(pat, sizeof(pat), "\"%s\"", key);
+    const char *p = strstr(src, pat);
+    if (!p) return fallback;
+    p += strlen(pat);
+    while (*p == ' ' || *p == '\t' || *p == ':' || *p == '\r' || *p == '\n') p++;
+    char *endp = NULL;
+    long v = strtol(p, &endp, 10);
+    return (endp != p) ? (int)v : fallback;
+}
+
 static unsigned char *b64_decode_alloc(const char *b64, size_t *out_len) {
     size_t in_len = strlen(b64);
     size_t buf_sz = (in_len * 3) / 4 + 8;
@@ -124,41 +136,42 @@ int pando_npln_installed_count(void) {
     return n;
 }
 
+int pando_npln_local_revision(void) {
+    char *txt = pando_read_text(PANDO_NPLN_REV_FILE, NULL);
+    if (!txt) return 0;
+    int rev = atoi(txt);
+    free(txt);
+    return rev;
+}
+
 bool pando_npln_clear(void) {
     pando_remove_tree(PANDO_NPLN_PATCH_DIR);
     fsdevCommitDevice("sdmc");
     return true;
 }
 
-typedef struct {
-    char title_id[32];
-    char build_id[72];
-} BuildTarget;
-
-bool pando_npln_sync(PandoNplnProgressFn cb, int *out_synced, char *err_buf, size_t err_cap) {
-    if (out_synced) *out_synced = 0;
-    pando_trace("npln_sync: fetching %s", PANDO_NPLN_TITLES_URL);
-    if (cb) cb(1, 2, "Fetching online NPLN title index from pandoproject.net...");
+bool pando_npln_fetch_view(PandoNplnCatalogView *out) {
+    memset(out, 0, sizeof(*out));
+    out->local_revision = pando_npln_local_revision();
 
     long code = 0;
     char *idx_env = http_get_json(PANDO_NPLN_TITLES_URL, &code);
     if (!idx_env) {
-        snprintf(err_buf, err_cap, "Catalog fetch failed (HTTP %ld)", code);
+        snprintf(out->error_msg, sizeof(out->error_msg), "Catalog fetch failed (HTTP %ld)", code);
         return false;
     }
 
-    // Envelope has {"key_id": "...", "payload": "<base64>", "signature": "..."}
     char *b64_payload = (char *)malloc(strlen(idx_env) + 1);
     if (!b64_payload) {
         free(idx_env);
-        snprintf(err_buf, err_cap, "Out of memory");
+        snprintf(out->error_msg, sizeof(out->error_msg), "Out of memory");
         return false;
     }
     bool got_b64 = json_get_str(idx_env, "payload", b64_payload, strlen(idx_env) + 1);
     free(idx_env);
     if (!got_b64) {
         free(b64_payload);
-        snprintf(err_buf, err_cap, "Invalid catalog envelope (missing payload)");
+        snprintf(out->error_msg, sizeof(out->error_msg), "Invalid catalog envelope");
         return false;
     }
 
@@ -166,16 +179,16 @@ bool pando_npln_sync(PandoNplnProgressFn cb, int *out_synced, char *err_buf, siz
     char *idx_json = (char *)b64_decode_alloc(b64_payload, &idx_len);
     free(b64_payload);
     if (!idx_json) {
-        snprintf(err_buf, err_cap, "Failed to base64-decode title index");
+        snprintf(out->error_msg, sizeof(out->error_msg), "Failed to decode catalog payload");
         return false;
     }
 
-    // Parse all enabled (title_id, build_id) targets from "titles" array.
-    BuildTarget targets[64];
-    int ntargets = 0;
+    out->remote_revision = json_get_int(idx_json, "revision", 0);
+    out->fetched = true;
+
     const char *tcur = strstr(idx_json, "\"titles\"");
     if (tcur) {
-        while (ntargets < 64 && (tcur = strstr(tcur, "\"title_id\"")) != NULL) {
+        while (out->count < PANDO_NPLN_MAX_ITEMS && (tcur = strstr(tcur, "\"title_id\"")) != NULL) {
             char tid[32] = {0};
             if (!json_get_str(tcur, "title_id", tid, sizeof(tid))) {
                 tcur += 10;
@@ -193,13 +206,33 @@ bool pando_npln_sync(PandoNplnProgressFn cb, int *out_synced, char *err_buf, siz
             }
             if (enabled) {
                 const char *bcur = tcur;
-                while (ntargets < 64 && (bcur = strstr(bcur, "\"build_id\"")) != NULL) {
+                while (out->count < PANDO_NPLN_MAX_ITEMS && (bcur = strstr(bcur, "\"build_id\"")) != NULL) {
                     if (next_title && bcur >= next_title) break;
                     char bid[72] = {0};
+                    char gver[32] = "?";
+                    // Look slightly before/around build_id for game_version
+                    const char *search_start = (bcur - tcur > 64) ? (bcur - 64) : tcur;
+                    json_get_str(search_start, "game_version", gver, sizeof(gver));
                     if (json_get_str(bcur, "build_id", bid, sizeof(bid))) {
-                        snprintf(targets[ntargets].title_id, sizeof(targets[ntargets].title_id), "%s", tid);
-                        snprintf(targets[ntargets].build_id, sizeof(targets[ntargets].build_id), "%s", bid);
-                        ntargets++;
+                        PandoNplnItem *it = &out->items[out->count++];
+                        snprintf(it->title_id, sizeof(it->title_id), "%s", tid);
+                        snprintf(it->game_version, sizeof(it->game_version), "%s", gver);
+                        snprintf(it->build_id, sizeof(it->build_id), "%s", bid);
+
+                        char local_path[256];
+                        snprintf(local_path, sizeof(local_path), "%s/%s.ips", PANDO_NPLN_PATCH_DIR, bid);
+                        if (pando_file_exists(local_path)) {
+                            if (out->remote_revision > 0 && out->local_revision < out->remote_revision) {
+                                it->status = NPLN_STATUS_UPDATE_PENDING;
+                                out->pending_count++;
+                            } else {
+                                it->status = NPLN_STATUS_INSTALLED;
+                                out->installed_count++;
+                            }
+                        } else {
+                            it->status = NPLN_STATUS_AVAILABLE;
+                            out->available_count++;
+                        }
                     }
                     bcur += 10;
                 }
@@ -207,26 +240,44 @@ bool pando_npln_sync(PandoNplnProgressFn cb, int *out_synced, char *err_buf, siz
             tcur += 10;
         }
     }
+
     free(idx_json);
+    pando_trace("npln_view: remote_rev=%d local_rev=%d total=%d inst=%d pend=%d avail=%d",
+                out->remote_revision, out->local_revision, out->count,
+                out->installed_count, out->pending_count, out->available_count);
+    return true;
+}
+
+bool pando_npln_sync(PandoNplnProgressFn cb, int *out_synced, char *err_buf, size_t err_cap) {
+    if (out_synced) *out_synced = 0;
+    pando_trace("npln_sync: fetching %s", PANDO_NPLN_TITLES_URL);
+    if (cb) cb(1, 2, "Fetching online NPLN title index from pandoproject.net...");
+
+    PandoNplnCatalogView view;
+    if (!pando_npln_fetch_view(&view)) {
+        snprintf(err_buf, err_cap, "%s", view.error_msg);
+        return false;
+    }
 
     // Clear old pando_npln directory before writing fresh verified patches (prevents stale/revoked patches).
     pando_remove_tree(PANDO_NPLN_PATCH_DIR);
     pando_ensure_dir(PANDO_NPLN_PATCH_DIR);
 
     int synced = 0;
-    for (int i = 0; i < ntargets; i++) {
+    for (int i = 0; i < view.count; i++) {
+        const PandoNplnItem *it = &view.items[i];
         char url[256];
-        snprintf(url, sizeof(url), "%s/%s/%s", PANDO_NPLN_PATCHES_BASE, targets[i].title_id, targets[i].build_id);
+        snprintf(url, sizeof(url), "%s/%s/%s", PANDO_NPLN_PATCHES_BASE, it->title_id, it->build_id);
         if (cb) {
             char msg[128];
-            snprintf(msg, sizeof(msg), "Downloading patch for %s...", targets[i].title_id);
-            cb(i + 1, ntargets, msg);
+            snprintf(msg, sizeof(msg), "Downloading patch for %s (v%s)...", it->title_id, it->game_version);
+            cb(i + 1, view.count, msg);
         }
 
         long pcode = 0;
         char *penv = http_get_json(url, &pcode);
         if (!penv) {
-            pando_trace("npln_sync: skip %s/%s (HTTP %ld)", targets[i].title_id, targets[i].build_id, pcode);
+            pando_trace("npln_sync: skip %s/%s (HTTP %ld)", it->title_id, it->build_id, pcode);
             continue;
         }
 
@@ -258,7 +309,7 @@ bool pando_npln_sync(PandoNplnProgressFn cb, int *out_synced, char *err_buf, siz
                 bool valid_sha = verify_sha256_hex(ips_bytes, ips_len, sha_hex);
                 if (valid_hdr && valid_sha) {
                     char out_path[256];
-                    snprintf(out_path, sizeof(out_path), "%s/%s.ips", PANDO_NPLN_PATCH_DIR, targets[i].build_id);
+                    snprintf(out_path, sizeof(out_path), "%s/%s.ips", PANDO_NPLN_PATCH_DIR, it->build_id);
                     FILE *f = fopen(out_path, "wb");
                     if (f) {
                         if (fwrite(ips_bytes, 1, ips_len, f) == ips_len) {
@@ -268,7 +319,7 @@ bool pando_npln_sync(PandoNplnProgressFn cb, int *out_synced, char *err_buf, siz
                         fclose(f);
                     }
                 } else {
-                    pando_trace("npln_sync: rejected %s (hdr=%d sha=%d)", targets[i].build_id, (int)valid_hdr, (int)valid_sha);
+                    pando_trace("npln_sync: rejected %s (hdr=%d sha=%d)", it->build_id, (int)valid_hdr, (int)valid_sha);
                 }
                 free(ips_bytes);
             }
@@ -276,8 +327,12 @@ bool pando_npln_sync(PandoNplnProgressFn cb, int *out_synced, char *err_buf, siz
         free(pjson);
     }
 
+    char rev_str[32];
+    snprintf(rev_str, sizeof(rev_str), "%d\n", view.remote_revision);
+    pando_write_text(PANDO_NPLN_REV_FILE, rev_str);
     fsdevCommitDevice("sdmc");
+
     if (out_synced) *out_synced = synced;
-    pando_trace("npln_sync: done (%d/%d patches installed)", synced, ntargets);
+    pando_trace("npln_sync: done (rev=%d, %d/%d patches installed)", view.remote_revision, synced, view.count);
     return true;
 }

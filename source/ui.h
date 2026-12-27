@@ -7,6 +7,7 @@
 
 #include "pando_config.h"
 #include "pando_diag.h"
+#include "pando_npln.h"
 #include "pando_updater.h"
 
 #include <stdbool.h>
@@ -23,7 +24,8 @@ void ui_end_frame(void);
 void ui_draw_main(const PandoSystemInfo *info, bool pki_installed,
                   int selected_idx, const PandoUpdateInfo *upd, const char *toast);
 void ui_draw_addons(const PandoSystemInfo *info, bool ssbu_installed, int stale_count,
-                    int npln_count, int selected_idx, const char *toast);
+                    int npln_count, int npln_rev, int selected_idx, const char *toast);
+void ui_draw_npln_catalog(const PandoNplnCatalogView *view, const char *toast);
 void ui_draw_quickstart(int page, bool spanish);
 void ui_draw_diagnostics(const PandoDiagRow *rows, int count);
 void ui_draw_stock_confirm(const PandoSystemInfo *info);

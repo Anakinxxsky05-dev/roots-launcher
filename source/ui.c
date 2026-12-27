@@ -315,7 +315,7 @@ void ui_draw_main(const PandoSystemInfo *info, bool pki_installed,
 }
 
 void ui_draw_addons(const PandoSystemInfo *info, bool ssbu_installed, int stale_count,
-                    int npln_count, int selected_idx, const char *toast) {
+                    int npln_count, int npln_rev, int selected_idx, const char *toast) {
     ui_begin_frame();
     draw_header_tabs("Optional Community Add-ons & Online Game Patches (pandoproject.net)", 1);
 
@@ -339,7 +339,7 @@ void ui_draw_addons(const PandoSystemInfo *info, bool ssbu_installed, int stale_
 
     char npln_title[96];
     if (npln_count > 0) {
-        snprintf(npln_title, sizeof(npln_title), "Online Game Patches (NPLN Catalog)  [%d synced]", npln_count);
+        snprintf(npln_title, sizeof(npln_title), "Online Game Patches (NPLN Catalog)  [%d synced • Rev %d]", npln_count, npln_rev);
     } else {
         snprintf(npln_title, sizeof(npln_title), "Online Game Patches (NPLN Catalog)  [Not synced]");
     }
@@ -357,7 +357,7 @@ void ui_draw_addons(const PandoSystemInfo *info, bool ssbu_installed, int stale_
         ssbu_installed ? "denebblue/ssbu-online-deluxe (AGPL-3.0). Press A to Reinstall/Update, or X to Uninstall."
                        : "Downloads Skyline, ARCropolis, SsbuSync API 3, nro-hook, Smashline, imgui, PIA & Pando Online Deluxe.",
         stale_desc,
-        "Sync verified IPS32 patches from pandoproject.net/api/npln/v1/titles (Press A to Sync, X to Clear).",
+        "Inspect available, installed, and pending game patches from pandoproject.net/api/npln/v1.",
         "Available space for upcoming Pando Network game add-ons and tools.",
         "Available space for upcoming Pando Network game add-ons and tools.",
         "Available space for upcoming Pando Network game add-ons and tools.",
@@ -384,7 +384,68 @@ void ui_draw_addons(const PandoSystemInfo *info, bool ssbu_installed, int stale_
         draw_text(56, 636, 16, COL_OK, true, toast);
     }
 
-    draw_footer("D-Pad: Navigate  |  A: Install / Sync  |  X: Uninstall / Clear  |  L/R: Main Menu  |  +: Exit");
+    draw_footer("D-Pad: Navigate  |  A: Install / Open  |  X: Uninstall / Clear  |  L/R: Main Menu  |  +: Exit");
+    ui_end_frame();
+}
+
+void ui_draw_npln_catalog(const PandoNplnCatalogView *view, const char *toast) {
+    ui_begin_frame();
+    draw_header("Online Game Patches — NPLN Catalog (pandoproject.net)");
+
+    // Summary banner
+    fill_rect(48, 108, 1184, 76, COL_CARD);
+    stroke_rect(48, 108, 1184, 76, 2, COL_BORDER);
+    if (!view->fetched) {
+        draw_text(72, 126, 19, COL_ERR, true, "Unable to reach pandoproject.net/api/npln/v1/titles");
+        draw_text(72, 154, 15, COL_MUTED, false, view->error_msg[0] ? view->error_msg : "Check Wi-Fi connection and press X to retry.");
+    } else {
+        char line1[160], line2[160];
+        bool outdated = (view->remote_revision > 0 && view->local_revision > 0 && view->local_revision < view->remote_revision);
+        snprintf(line1, sizeof(line1), "Catalog Revision: %d   •   Installed Revision: %d%s",
+                 view->remote_revision, view->local_revision,
+                 outdated ? "  (UPDATE PENDING)" : (view->local_revision >= view->remote_revision && view->installed_count > 0 ? "  (UP TO DATE)" : ""));
+        draw_text(72, 122, 19, outdated ? COL_WARN : COL_OK, true, line1);
+
+        snprintf(line2, sizeof(line2), "Total: %d   •   Installed: %d   •   Pending Update: %d   •   Available: %d",
+                 view->count, view->installed_count, view->pending_count, view->available_count);
+        draw_text(72, 152, 16, COL_MUTED, false, line2);
+    }
+
+    if (view->fetched && view->count == 0) {
+        fill_rect(48, 206, 1184, 60, COL_CARD);
+        stroke_rect(48, 206, 1184, 60, 1, COL_BORDER);
+        draw_text(72, 226, 18, COL_MUTED, false, "No active NPLN patches are currently published in the catalog.");
+    } else {
+        for (int i = 0; i < view->count && i < 7; i++) {
+            const PandoNplnItem *it = &view->items[i];
+            int y = 204 + i * 58;
+            fill_rect(48, y, 1184, 50, COL_CARD);
+            stroke_rect(48, y, 1184, 50, 1, COL_BORDER);
+
+            u32 badge = COL_INDIGO_LT;
+            const char *st_label = "AVAILABLE (Not installed)";
+            if (it->status == NPLN_STATUS_INSTALLED) {
+                badge = COL_OK;
+                st_label = "INSTALLED (Up to date)";
+            } else if (it->status == NPLN_STATUS_UPDATE_PENDING) {
+                badge = COL_WARN;
+                st_label = "UPDATE PENDING (Old revision)";
+            }
+
+            fill_rect(48, y, 6, 50, badge);
+            char left[128];
+            snprintf(left, sizeof(left), "Title %s  (v%s)  •  Build %.16s...", it->title_id, it->game_version, it->build_id);
+            draw_text(70, y + 15, 16, COL_TEXT, true, left);
+            draw_text(860, y + 15, 16, badge, true, st_label);
+        }
+    }
+
+    if (toast && toast[0]) {
+        fill_rect(48, 636, 1184, 24, COL_BG);
+        draw_text(56, 636, 16, COL_OK, true, toast);
+    }
+
+    draw_footer("A: Sync / Update All Patches  |  Y: Refresh Catalog  |  X: Clear Local Patches  |  B: Back");
     ui_end_frame();
 }
 

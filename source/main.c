@@ -18,6 +18,7 @@
 typedef enum {
     SCR_MAIN = 0,
     SCR_ADDONS,
+    SCR_NPLN,
     SCR_QUICKSTART,
     SCR_DIAG,
     SCR_STOCK_CONFIRM,
@@ -59,6 +60,9 @@ int main(int argc, char **argv) {
     bool ssbu_installed = pando_addon_ssbu_is_installed();
     int stale_count = pando_stale_count();
     int npln_count = pando_npln_installed_count();
+    int npln_rev = pando_npln_local_revision();
+    PandoNplnCatalogView npln_view;
+    memset(&npln_view, 0, sizeof(npln_view));
     pando_trace("=== Roots Launcher v%s started ===", ROOTS_VERSION_STR);
     pando_trace("sys: HOS=%s AMS=%s boot=%d mode=%s pki=%d ssbu=%d stale=%d blank_emu=%d",
                 info.hos_display, info.ams_display, (int)info.boot,
@@ -100,6 +104,7 @@ int main(int argc, char **argv) {
                 ssbu_installed = pando_addon_ssbu_is_installed();
                 stale_count = pando_stale_count();
                 npln_count = pando_npln_installed_count();
+                npln_rev = pando_npln_local_revision();
                 screen = SCR_ADDONS;
                 dirty = true;
             }
@@ -126,10 +131,19 @@ int main(int argc, char **argv) {
                 dirty = true;
                 char err[128] = {0};
                 if (selected == 0) {
-                    ui_draw_modal("Applying Pando Mode", "Writing DNS-MITM hosts, Root CA, and patches...", NULL);
+                    ui_draw_modal("Applying Pando Mode", "Writing DNS-MITM hosts, Root CA, and system patches...", NULL);
                     if (pando_apply_pando_mode(err, sizeof(err))) {
                         pando_query_system_info(&info);
-                        snprintf(toast, sizeof(toast), "Pando Mode enabled! Press '-' to reboot and sign in.");
+                        // Automatically sync fresh NPLN game patches from pandoproject.net (best-effort if offline).
+                        int synced = 0;
+                        char npln_err[128] = {0};
+                        if (pando_npln_sync(on_npln_progress, &synced, npln_err, sizeof(npln_err))) {
+                            npln_count = pando_npln_installed_count();
+                            npln_rev = pando_npln_local_revision();
+                            snprintf(toast, sizeof(toast), "Pando Mode enabled + %d NPLN patch(es) synced (Rev %d)! Press '-' to reboot.", synced, npln_rev);
+                        } else {
+                            snprintf(toast, sizeof(toast), "Pando Mode enabled! (NPLN catalog offline: sync later in Add-ons)");
+                        }
                     } else {
                         snprintf(toast, sizeof(toast), "Error: %s", err);
                     }
@@ -202,13 +216,9 @@ int main(int argc, char **argv) {
                     pando_stale_clean(toast, sizeof(toast));
                     stale_count = pando_stale_count();
                 } else if (addon_sel == 2) {
-                    int synced = 0;
-                    if (pando_npln_sync(on_npln_progress, &synced, err, sizeof(err))) {
-                        npln_count = pando_npln_installed_count();
-                        snprintf(toast, sizeof(toast), "Synced %d verified NPLN patch(es) from pandoproject.net! Press '-' to reboot.", synced);
-                    } else {
-                        snprintf(toast, sizeof(toast), "NPLN Sync error: %s", err);
-                    }
+                    ui_draw_modal("Checking NPLN Catalog", "Fetching available patches from pandoproject.net...", NULL);
+                    pando_npln_fetch_view(&npln_view);
+                    screen = SCR_NPLN;
                 } else {
                     snprintf(toast, sizeof(toast), "This Add-on slot is reserved for future Pando Network tools.");
                 }
@@ -229,12 +239,52 @@ int main(int argc, char **argv) {
                     dirty = true;
                     pando_npln_clear();
                     npln_count = 0;
+                    npln_rev = 0;
                     snprintf(toast, sizeof(toast), "Cleared synced NPLN game patches (pando_npln).");
                 }
             }
 
             if (screen == SCR_ADDONS && dirty) {
-                ui_draw_addons(&info, ssbu_installed, stale_count, npln_count, addon_sel, toast);
+                ui_draw_addons(&info, ssbu_installed, stale_count, npln_count, npln_rev, addon_sel, toast);
+                dirty = false;
+            }
+
+        } else if (screen == SCR_NPLN) {
+            if (k & (HidNpadButton_B | HidNpadButton_Plus)) {
+                npln_count = pando_npln_installed_count();
+                npln_rev = pando_npln_local_revision();
+                screen = SCR_ADDONS;
+                dirty = true;
+            }
+            if (k & HidNpadButton_Y) {
+                ui_draw_modal("Refreshing NPLN Catalog", "Querying pandoproject.net/api/npln/v1/titles...", NULL);
+                pando_npln_fetch_view(&npln_view);
+                snprintf(toast, sizeof(toast), npln_view.fetched ? "Catalog refreshed (Rev %d)." : "Catalog fetch failed.", npln_view.remote_revision);
+                dirty = true;
+            }
+            if (k & HidNpadButton_A) {
+                int synced = 0;
+                char err[128] = {0};
+                if (pando_npln_sync(on_npln_progress, &synced, err, sizeof(err))) {
+                    pando_npln_fetch_view(&npln_view);
+                    npln_count = pando_npln_installed_count();
+                    npln_rev = pando_npln_local_revision();
+                    snprintf(toast, sizeof(toast), "Synced %d patch(es) at Rev %d! Press '-' in Main to reboot.", synced, npln_rev);
+                } else {
+                    snprintf(toast, sizeof(toast), "Sync error: %s", err);
+                }
+                dirty = true;
+            }
+            if (k & HidNpadButton_X) {
+                pando_npln_clear();
+                pando_npln_fetch_view(&npln_view);
+                npln_count = 0;
+                npln_rev = 0;
+                snprintf(toast, sizeof(toast), "Cleared local NPLN patches.");
+                dirty = true;
+            }
+            if (screen == SCR_NPLN && dirty) {
+                ui_draw_npln_catalog(&npln_view, toast);
                 dirty = false;
             }
 
