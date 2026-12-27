@@ -38,12 +38,14 @@ int main(int argc, char **argv) {
     romfsInit();
     setsysInitialize();
     splInitialize();
+    nsInitialize();
     socketInitializeDefault();
     curl_global_init(CURL_GLOBAL_DEFAULT);
 
     if (!ui_init()) {
         curl_global_cleanup();
         socketExit();
+        nsExit();
         splExit();
         setsysExit();
         romfsExit();
@@ -330,6 +332,7 @@ int main(int argc, char **argv) {
     ui_exit();
     curl_global_cleanup();
     socketExit();
+    nsExit();
     splExit();
     setsysExit();
     romfsExit();

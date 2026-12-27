@@ -433,9 +433,9 @@ void ui_draw_npln_catalog(const PandoNplnCatalogView *view, const char *toast) {
             }
 
             fill_rect(48, y, 6, 50, badge);
-            char left[128];
-            snprintf(left, sizeof(left), "Title %s  (v%s)  •  Build %.16s...", it->title_id, it->game_version, it->build_id);
-            draw_text(70, y + 15, 16, COL_TEXT, true, left);
+            char left[160];
+            snprintf(left, sizeof(left), "%s  (v%s)", it->game_name, it->game_version);
+            draw_text(70, y + 15, 16, it->game_present ? COL_TEXT : COL_MUTED, it->game_present, left);
             draw_text(860, y + 15, 16, badge, true, st_label);
         }
     }

@@ -22,8 +22,10 @@ typedef enum {
 
 typedef struct {
     char title_id[32];
+    char game_name[96];
     char game_version[32];
     char build_id[72];
+    bool game_present;
     PandoNplnItemStatus status;
 } PandoNplnItem;
 

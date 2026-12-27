@@ -11,14 +11,14 @@
       "downloads": [
         {
           "type": "zip_exefs",
-          "name": "Skyline",
-          "url": "https://github.com/skyline-dev/skyline/releases/download/beta/skyline.zip",
+          "name": "Skyline (SSBU compatible)",
+          "url": "https://github.com/saad-script/ssbu-online-deluxe/releases/download/v1.4.3/ssbu-online-deluxe-v1.4.3.zip",
           "dest": "sdmc:/atmosphere/contents/01006A800016E000/exefs"
         },
         {
           "type": "zip_sd",
-          "name": "ARCropolis",
-          "url": "https://github.com/Raytwo/ARCropolis/releases/download/v4.1.4/release.zip",
+          "name": "ARCropolis v4.1.1",
+          "url": "https://github.com/Raytwo/ARCropolis/releases/download/v4.1.1/release.zip",
           "dest": "sdmc:/"
         },
         {

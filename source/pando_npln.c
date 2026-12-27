@@ -12,6 +12,26 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <switch.h>
+
+static bool resolve_console_game_name(const char *title_id_hex, char *out_name, size_t cap) {
+    u64 tid = strtoull(title_id_hex, NULL, 16);
+    if (tid == 0) return false;
+    NsApplicationControlData *ctrl = (NsApplicationControlData *)calloc(1, sizeof(NsApplicationControlData));
+    if (!ctrl) return false;
+    u64 actual = 0;
+    bool ok = false;
+    if (R_SUCCEEDED(nsGetApplicationControlData(NsApplicationControlSource_Storage, tid, ctrl, sizeof(*ctrl), &actual)) &&
+        actual >= sizeof(NacpStruct)) {
+        NacpLanguageEntry *lang = NULL;
+        if (R_SUCCEEDED(nacpGetLanguageEntry(&ctrl->nacp, &lang)) && lang && lang->name[0] != '\0') {
+            snprintf(out_name, cap, "%s", lang->name);
+            ok = true;
+        }
+    }
+    free(ctrl);
+    return ok;
+}
 
 typedef struct {
     char *data;
@@ -218,6 +238,10 @@ bool pando_npln_fetch_view(PandoNplnCatalogView *out) {
                         snprintf(it->title_id, sizeof(it->title_id), "%s", tid);
                         snprintf(it->game_version, sizeof(it->game_version), "%s", gver);
                         snprintf(it->build_id, sizeof(it->build_id), "%s", bid);
+                        it->game_present = resolve_console_game_name(tid, it->game_name, sizeof(it->game_name));
+                        if (!it->game_present) {
+                            snprintf(it->game_name, sizeof(it->game_name), "Title %s (Not on console)", tid);
+                        }
 
                         char local_path[256];
                         snprintf(local_path, sizeof(local_path), "%s/%s.ips", PANDO_NPLN_PATCH_DIR, bid);

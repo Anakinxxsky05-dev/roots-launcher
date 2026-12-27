@@ -109,7 +109,7 @@ static bool extract_zip(const char *zip_path, int mode, const char *flat_dst_dir
 
             char out_path[512] = {0};
             if (mode == 1) {
-                if (strncmp(fname, "atmosphere/", 11) == 0) {
+                if (strncmp(fname, "atmosphere/", 11) == 0 || strncmp(fname, "ultimate/", 9) == 0) {
                     snprintf(out_path, sizeof(out_path), "sdmc:/%s", fname);
                 }
             } else {
@@ -172,9 +172,9 @@ bool pando_addon_ssbu_install(PandoAddonProgressFn cb, char *err_buf, size_t err
 
     const int total = 8;
 
-    // 1. Skyline (exefs/main.npdm + exefs/subsdk9)
-    if (cb) cb(1, total, "Downloading Skyline (skyline-dev/skyline)...");
-    if (!download_to_file("https://github.com/skyline-dev/skyline/releases/download/beta/skyline.zip",
+    // 1. Skyline (exefs/main.npdm + exefs/subsdk9 from saad-script v1.4.3 — avoids skyline-dev beta crashes)
+    if (cb) cb(1, total, "Downloading Skyline (compatible SSBU build)...");
+    if (!download_to_file("https://github.com/saad-script/ssbu-online-deluxe/releases/download/v1.4.3/ssbu-online-deluxe-v1.4.3.zip",
                           ADDON_TMP_DIR "/skyline.zip", err_buf, err_cap) ||
         !extract_zip(ADDON_TMP_DIR "/skyline.zip", 0, SSBU_EXEFS, NULL, err_buf, err_cap)) {
         pando_remove_tree(ADDON_TMP_DIR);
@@ -182,9 +182,9 @@ bool pando_addon_ssbu_install(PandoAddonProgressFn cb, char *err_buf, size_t err
     }
     unlink(ADDON_TMP_DIR "/skyline.zip");
 
-    // 2. ARCropolis (Raytwo/ARCropolis)
-    if (cb) cb(2, total, "Downloading ARCropolis (Raytwo/ARCropolis)...");
-    if (!download_to_file("https://github.com/Raytwo/ARCropolis/releases/download/v4.1.4/release.zip",
+    // 2. ARCropolis v4.1.1 (Raytwo/ARCropolis — extracts both atmosphere/ and ultimate/arcropolis/resources/)
+    if (cb) cb(2, total, "Downloading ARCropolis v4.1.1 (Raytwo/ARCropolis)...");
+    if (!download_to_file("https://github.com/Raytwo/ARCropolis/releases/download/v4.1.1/release.zip",
                           ADDON_TMP_DIR "/arcropolis.zip", err_buf, err_cap) ||
         !extract_zip(ADDON_TMP_DIR "/arcropolis.zip", 1, NULL, NULL, err_buf, err_cap)) {
         pando_remove_tree(ADDON_TMP_DIR);
