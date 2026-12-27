@@ -19,7 +19,7 @@ jobs:
       - name: Install required portlibs and tools
         run: |
           apt-get update && apt-get install -y curl unzip
-          dkp-pacman -Syu --noconfirm switch-freetype switch-harfbuzz switch-libpng switch-bzip2 switch-zlib switch-minizip switch-curl switch-mbedtls
+          dkp-pacman -Syu --noconfirm switch-freetype switch-harfbuzz switch-libpng switch-bzip2 switch-zlib switch-curl switch-mbedtls
 
       - name: Fetch open-source Client-PKI Fallback binaries (network_mitm)
         run: |
