@@ -213,9 +213,9 @@ bool pando_addon_ssbu_install(PandoAddonProgressFn cb, char *err_buf, size_t err
     }
     unlink(ADDON_TMP_DIR "/skyline.zip");
 
-    // 2. ARCropolis v4.1.1 (Raytwo/ARCropolis — extracts both atmosphere/ and ultimate/arcropolis/resources/)
-    if (cb) cb(2, total, "Downloading ARCropolis v4.1.1 (Raytwo/ARCropolis)...");
-    if (!download_to_file("https://github.com/Raytwo/ARCropolis/releases/download/v4.1.1/release.zip",
+    // 2. ARCropolis v4.1.4 (Raytwo/ARCropolis — extracts both atmosphere/ and ultimate/arcropolis/resources/)
+    if (cb) cb(2, total, "Downloading ARCropolis v4.1.4 (Raytwo/ARCropolis)...");
+    if (!download_to_file("https://github.com/Raytwo/ARCropolis/releases/download/v4.1.4/release.zip",
                           ADDON_TMP_DIR "/arcropolis.zip", err_buf, err_cap) ||
         !extract_zip(ADDON_TMP_DIR "/arcropolis.zip", 1, NULL, NULL, err_buf, err_cap)) {
         pando_remove_tree(ADDON_TMP_DIR);
@@ -232,6 +232,8 @@ bool pando_addon_ssbu_install(PandoAddonProgressFn cb, char *err_buf, size_t err
         return false;
     }
     unlink(ADDON_TMP_DIR "/ssbusync.zip");
+    // Remove optional OC bridge plugin (requires external 00FF0000BEEFB001 sysmodule)
+    unlink(SSBU_PLUGINS "/libssbu_oc_bridge.nro");
 
     // 4-8. Individual Skyline plugin .nro files from their official GitHub Releases
     static const struct {
@@ -245,8 +247,8 @@ bool pando_addon_ssbu_install(PandoAddonProgressFn cb, char *err_buf, size_t err
             SSBU_PLUGINS "/libnro_hook.nro",
         },
         {
-            "Downloading Smashline (HDR-Development)...",
-            "https://github.com/HDR-Development/smashline/releases/download/v2.0.1/libsmashline_plugin.nro",
+            "Downloading Smashline v1.6.7 (HDR-Development)...",
+            "https://github.com/HDR-Development/smashline/releases/download/v1.6.7/libsmashline_plugin.nro",
             SSBU_PLUGINS "/libsmashline_plugin.nro",
         },
         {

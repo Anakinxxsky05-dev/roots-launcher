@@ -17,8 +17,8 @@
         },
         {
           "type": "zip_sd",
-          "name": "ARCropolis v4.1.1",
-          "url": "https://github.com/Raytwo/ARCropolis/releases/download/v4.1.1/release.zip",
+          "name": "ARCropolis v4.1.4",
+          "url": "https://github.com/Raytwo/ARCropolis/releases/download/v4.1.4/release.zip",
           "dest": "sdmc:/"
         },
         {
@@ -35,8 +35,8 @@
         },
         {
           "type": "file",
-          "name": "Smashline",
-          "url": "https://github.com/HDR-Development/smashline/releases/download/v2.0.1/libsmashline_plugin.nro",
+          "name": "Smashline v1.6.7",
+          "url": "https://github.com/HDR-Development/smashline/releases/download/v1.6.7/libsmashline_plugin.nro",
           "dest": "sdmc:/atmosphere/contents/01006A800016E000/romfs/skyline/plugins/libsmashline_plugin.nro"
         },
         {
