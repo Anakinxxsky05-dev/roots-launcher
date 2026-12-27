@@ -258,7 +258,7 @@ bool pando_addon_ssbu_uninstall(char *err_buf, size_t err_cap) {
     return true;
 }
 
-// --- Stale Files Cleaner (legacy Prelude / Nextendo leftovers) ---
+// --- Stale Files Cleaner (legacy Prelude / Nextendo leftovers & bundled game IPS) ---
 static const char *kStalePaths[] = {
     "sdmc:/atmosphere/contents/010000000000B240",
     "sdmc:/atmosphere/contents/0100000000000803/romfs_metadata.bin",
@@ -268,6 +268,31 @@ static const char *kStalePaths[] = {
     "sdmc:/atmosphere/contents/0100277011F1A000/romfs/Dat/sp_battle.dat",
     "sdmc:/prelude_trace.txt",
     "sdmc:/nextendo",
+    "sdmc:/atmosphere/exefs_patches/amongus_no_dtls",
+    "sdmc:/atmosphere/exefs_patches/dungeons2-nextendo",
+    "sdmc:/atmosphere/exefs_patches/dwctrfriendlookup",
+    "sdmc:/atmosphere/exefs_patches/dwctrtrustcertbypass",
+    "sdmc:/atmosphere/exefs_patches/jamboreecertbypass",
+    "sdmc:/atmosphere/exefs_patches/jd22-nextendo",
+    "sdmc:/atmosphere/exefs_patches/legendsza-nextendo",
+    "sdmc:/atmosphere/exefs_patches/mgspwcertbypass",
+    "sdmc:/atmosphere/exefs_patches/mhrise-nextendo",
+    "sdmc:/atmosphere/exefs_patches/nsogameboycertbypass",
+    "sdmc:/atmosphere/exefs_patches/nsogbacertbypass",
+    "sdmc:/atmosphere/exefs_patches/nsogenesiscertbypass",
+    "sdmc:/atmosphere/exefs_patches/nson64certbypass",
+    "sdmc:/atmosphere/exefs_patches/nson64peername",
+    "sdmc:/atmosphere/exefs_patches/nsonescertbypass",
+    "sdmc:/atmosphere/exefs_patches/nsosnescertbypass",
+    "sdmc:/atmosphere/exefs_patches/overcooked2-nextendo",
+    "sdmc:/atmosphere/exefs_patches/pkmn9gen-patches",
+    "sdmc:/atmosphere/exefs_patches/pkmnswsh-nextendo",
+    "sdmc:/atmosphere/exefs_patches/s3certbypass",
+    "sdmc:/atmosphere/exefs_patches/s3peername",
+    "sdmc:/atmosphere/exefs_patches/stardew-nextendo",
+    "sdmc:/atmosphere/exefs_patches/terraria-nextendo",
+    "sdmc:/atmosphere/exefs_patches/wondercertbypass",
+    "sdmc:/atmosphere/exefs_patches/wonderpeername",
 };
 
 int pando_stale_count(void) {

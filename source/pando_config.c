@@ -28,15 +28,9 @@ static const char *kBrowserCaPaths[] = {
 };
 
 static const char *kManagedExefsPatches[] = {
-    "amongus_no_dtls",
     "disable_ca_verification",
     "nextendo_bcat_signature",
-    "s3certbypass",
-    "s3peername",
-    "stardew-nextendo",
-    "terraria-nextendo",
-    "wondercertbypass",
-    "wonderpeername",
+    "pando_npln",
 };
 
 void pando_trace(const char *fmt, ...) {

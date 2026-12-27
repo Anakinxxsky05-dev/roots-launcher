@@ -315,15 +315,15 @@ void ui_draw_main(const PandoSystemInfo *info, bool pki_installed,
 }
 
 void ui_draw_addons(const PandoSystemInfo *info, bool ssbu_installed, int stale_count,
-                    int selected_idx, const char *toast) {
+                    int npln_count, int selected_idx, const char *toast) {
     ui_begin_frame();
-    draw_header_tabs("Optional Community Add-ons (Downloaded on-demand from official GitHub releases)", 1);
+    draw_header_tabs("Optional Community Add-ons & Online Game Patches (pandoproject.net)", 1);
 
     // Info banner
     fill_rect(48, 108, 1184, 72, COL_CARD);
     stroke_rect(48, 108, 1184, 72, 2, COL_BORDER);
     char hdr[160];
-    snprintf(hdr, sizeof(hdr), "Active Mode: %s  •  Add-ons install directly from upstream open-source releases (no bundled third-party binaries)",
+    snprintf(hdr, sizeof(hdr), "Active Mode: %s  •  Game mods and NPLN patches are downloaded on-demand (zero game IPS bundled in NRO)",
              (info->mode == PANDO_MODE_PANDO) ? "PANDO NETWORK" : "STOCK / NINTENDO");
     draw_text(72, 134, 16, COL_MUTED, false, hdr);
 
@@ -331,17 +331,24 @@ void ui_draw_addons(const PandoSystemInfo *info, bool ssbu_installed, int stale_
     char stale_desc[140];
     if (stale_count > 0) {
         snprintf(stale_title, sizeof(stale_title), "Stale Files Cleaner  [%d legacy item(s) found]", stale_count);
-        snprintf(stale_desc, sizeof(stale_desc), "Clean old Prelude/Nextendo leftovers (olsc_cloud, romfs_metadata.bin, legacy patches).");
+        snprintf(stale_desc, sizeof(stale_desc), "Clean old Prelude/Nextendo leftovers and legacy bundled game IPS folders.");
     } else {
         snprintf(stale_title, sizeof(stale_title), "Stale Files Cleaner  [Clean]");
         snprintf(stale_desc, sizeof(stale_desc), "No legacy Prelude/Nextendo leftovers detected on your SD card.");
+    }
+
+    char npln_title[96];
+    if (npln_count > 0) {
+        snprintf(npln_title, sizeof(npln_title), "Online Game Patches (NPLN Catalog)  [%d synced]", npln_count);
+    } else {
+        snprintf(npln_title, sizeof(npln_title), "Online Game Patches (NPLN Catalog)  [Not synced]");
     }
 
     const char *titles[6] = {
         ssbu_installed ? "Smash Ultimate — Pando Online Deluxe  [INSTALLED]"
                        : "Smash Ultimate — Pando Online Deluxe  [NOT INSTALLED]",
         stale_title,
-        "Reserved Slot — Future Add-on",
+        npln_title,
         "Reserved Slot — Future Add-on",
         "Reserved Slot — Future Add-on",
         "Reserved Slot — Future Add-on",
@@ -350,7 +357,7 @@ void ui_draw_addons(const PandoSystemInfo *info, bool ssbu_installed, int stale_
         ssbu_installed ? "denebblue/ssbu-online-deluxe (AGPL-3.0). Press A to Reinstall/Update, or X to Uninstall."
                        : "Downloads Skyline, ARCropolis, SsbuSync API 3, nro-hook, Smashline, imgui, PIA & Pando Online Deluxe.",
         stale_desc,
-        "Available space for upcoming Pando Network game add-ons and tools.",
+        "Sync verified IPS32 patches from pandoproject.net/api/npln/v1/titles (Press A to Sync, X to Clear).",
         "Available space for upcoming Pando Network game add-ons and tools.",
         "Available space for upcoming Pando Network game add-ons and tools.",
         "Available space for upcoming Pando Network game add-ons and tools.",
@@ -359,7 +366,7 @@ void ui_draw_addons(const PandoSystemInfo *info, bool ssbu_installed, int stale_
     for (int i = 0; i < 6; i++) {
         int y = 200 + i * 70;
         bool sel = (i == selected_idx);
-        bool reserved = (i >= 2);
+        bool reserved = (i >= 3);
         fill_rect(48, y, 1184, 60, sel ? COL_CARD_SEL : COL_CARD);
         stroke_rect(48, y, 1184, 60, sel ? 2 : 1, sel ? COL_INDIGO : COL_BORDER);
         if (sel) fill_rect(48, y, 6, 60, COL_INDIGO);
@@ -367,6 +374,7 @@ void ui_draw_addons(const PandoSystemInfo *info, bool ssbu_installed, int stale_
         u32 tcol = reserved ? COL_MUTED : (sel ? COL_TEXT : COL_INDIGO_LT);
         if (i == 0 && ssbu_installed) tcol = COL_OK;
         if (i == 1 && stale_count > 0) tcol = COL_WARN;
+        if (i == 2 && npln_count > 0) tcol = COL_OK;
         draw_text(72, y + 9, 19, tcol, !reserved, titles[i]);
         draw_text(72, y + 35, 14, COL_MUTED, false, descs[i]);
     }
@@ -376,7 +384,7 @@ void ui_draw_addons(const PandoSystemInfo *info, bool ssbu_installed, int stale_
         draw_text(56, 636, 16, COL_OK, true, toast);
     }
 
-    draw_footer("D-Pad: Navigate  |  A: Install / Run  |  X: Uninstall Selected  |  L/R: Main Menu  |  +: Exit");
+    draw_footer("D-Pad: Navigate  |  A: Install / Sync  |  X: Uninstall / Clear  |  L/R: Main Menu  |  +: Exit");
     ui_end_frame();
 }
 

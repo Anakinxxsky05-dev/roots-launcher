@@ -5,6 +5,7 @@
 #include "pando_addons.h"
 #include "pando_config.h"
 #include "pando_diag.h"
+#include "pando_npln.h"
 #include "pando_pki.h"
 #include "pando_updater.h"
 #include "ui.h"
@@ -24,6 +25,10 @@ typedef enum {
 
 static void on_ssbu_progress(int step, int total, const char *label) {
     ui_draw_progress("Installing Smash Ultimate — Pando Online Deluxe", step, total, label);
+}
+
+static void on_npln_progress(int step, int total, const char *label) {
+    ui_draw_progress("Syncing Online NPLN Game Patches", step, total, label);
 }
 
 int main(int argc, char **argv) {
@@ -53,6 +58,7 @@ int main(int argc, char **argv) {
     bool pki_installed = pando_pki_is_installed();
     bool ssbu_installed = pando_addon_ssbu_is_installed();
     int stale_count = pando_stale_count();
+    int npln_count = pando_npln_installed_count();
     pando_trace("=== Roots Launcher v%s started ===", ROOTS_VERSION_STR);
     pando_trace("sys: HOS=%s AMS=%s boot=%d mode=%s pki=%d ssbu=%d stale=%d blank_emu=%d",
                 info.hos_display, info.ams_display, (int)info.boot,
@@ -93,6 +99,7 @@ int main(int argc, char **argv) {
             if (k & (HidNpadButton_R | HidNpadButton_L)) {
                 ssbu_installed = pando_addon_ssbu_is_installed();
                 stale_count = pando_stale_count();
+                npln_count = pando_npln_installed_count();
                 screen = SCR_ADDONS;
                 dirty = true;
             }
@@ -194,6 +201,14 @@ int main(int argc, char **argv) {
                     ui_draw_modal("Stale Files Cleaner", "Scanning and removing legacy Prelude/Nextendo files...", NULL);
                     pando_stale_clean(toast, sizeof(toast));
                     stale_count = pando_stale_count();
+                } else if (addon_sel == 2) {
+                    int synced = 0;
+                    if (pando_npln_sync(on_npln_progress, &synced, err, sizeof(err))) {
+                        npln_count = pando_npln_installed_count();
+                        snprintf(toast, sizeof(toast), "Synced %d verified NPLN patch(es) from pandoproject.net! Press '-' to reboot.", synced);
+                    } else {
+                        snprintf(toast, sizeof(toast), "NPLN Sync error: %s", err);
+                    }
                 } else {
                     snprintf(toast, sizeof(toast), "This Add-on slot is reserved for future Pando Network tools.");
                 }
@@ -210,11 +225,16 @@ int main(int argc, char **argv) {
                     } else {
                         snprintf(toast, sizeof(toast), "Uninstall error: %s", err);
                     }
+                } else if (addon_sel == 2 && npln_count > 0) {
+                    dirty = true;
+                    pando_npln_clear();
+                    npln_count = 0;
+                    snprintf(toast, sizeof(toast), "Cleared synced NPLN game patches (pando_npln).");
                 }
             }
 
             if (screen == SCR_ADDONS && dirty) {
-                ui_draw_addons(&info, ssbu_installed, stale_count, addon_sel, toast);
+                ui_draw_addons(&info, ssbu_installed, stale_count, npln_count, addon_sel, toast);
                 dirty = false;
             }
 
