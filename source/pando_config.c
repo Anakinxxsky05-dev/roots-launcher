@@ -454,9 +454,11 @@ static char *build_pando_hosts(void) {
         "# --- Telemetry sink (200 OK on Pando server, never reaches Nintendo) ---\n"
         PANDO_PRIMARY_IP " receive-%.dg.srv.nintendo.net\n"
         PANDO_PRIMARY_IP " receive-%.er.srv.nintendo.net\n\n"
-        "# --- Connectivity test ---\n"
+        "# --- Connectivity & speed test ---\n"
         PANDO_PRIMARY_IP " conntest.nintendowifi.net\n"
-        PANDO_PRIMARY_IP " ctest.cdn.nintendo.net\n";
+        PANDO_PRIMARY_IP " ctest.cdn.nintendo.net\n"
+        PANDO_PRIMARY_IP " ctest-dl-lp1.cdn.nintendo.net\n"
+        PANDO_PRIMARY_IP " ctest-ul-lp1.cdn.nintendo.net\n";
     return strdup(kTemplate);
 }
 
