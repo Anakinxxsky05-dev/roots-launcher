@@ -22,6 +22,8 @@ typedef enum {
     SCR_QUICKSTART,
     SCR_DIAG,
     SCR_STOCK_CONFIRM,
+    SCR_STOCK_DONE,
+    SCR_PKI_PROMPT,
 } AppScreen;
 
 static void on_ssbu_progress(int step, int total, const char *label) {
@@ -77,6 +79,12 @@ int main(int argc, char **argv) {
     int diag_count = 0;
 
     AppScreen screen = SCR_MAIN;
+    if (info.mode == PANDO_MODE_PANDO &&
+        pando_pki_is_recommended(&info) &&
+        !pki_installed &&
+        pando_pki_check_support(&info) != PANDO_PKI_SUPPORT_BLOCKED) {
+        screen = SCR_PKI_PROMPT;
+    }
     int selected = 0;
     int addon_sel = 0;
     int qs_page = 0;
@@ -318,14 +326,44 @@ int main(int argc, char **argv) {
                 if (pando_apply_stock_mode(blank, err, sizeof(err))) {
                     pando_query_system_info(&info);
                     pki_installed = pando_pki_is_installed();
-                    snprintf(toast, sizeof(toast), "Stock Mode applied! Press '-' to reboot.");
+                    npln_count = pando_npln_installed_count();
+                    npln_rev = pando_npln_local_revision();
+                    screen = SCR_STOCK_DONE;
                 } else {
                     snprintf(toast, sizeof(toast), "Error: %s", err);
+                    screen = SCR_MAIN;
                 }
-                screen = SCR_MAIN;
                 dirty = true;
             }
             if (screen == SCR_STOCK_CONFIRM && dirty) { ui_draw_stock_confirm(&info); dirty = false; }
+
+        } else if (screen == SCR_STOCK_DONE) {
+            if (k & HidNpadButton_A) {
+                ui_draw_modal("Rebooting Console", "Stock Mode applied. Restarting Atmosphère...", NULL);
+                svcSleepThread(900000000ULL);
+                pando_reboot_console();
+            }
+            if (screen == SCR_STOCK_DONE && dirty) { ui_draw_stock_done(); dirty = false; }
+
+        } else if (screen == SCR_PKI_PROMPT) {
+            if (k & (HidNpadButton_B | HidNpadButton_Plus)) {
+                screen = SCR_MAIN;
+                dirty = true;
+            } else if (k & HidNpadButton_A) {
+                char err[128] = {0};
+                ui_draw_modal("Installing Client-PKI Fallback", pando_pki_required_ams_hint(&info), NULL);
+                if (pando_pki_install(&info, err, sizeof(err))) {
+                    pki_installed = true;
+                    ui_draw_modal("Rebooting Console", "Client-PKI Fallback enabled. Restarting Atmosphère...", NULL);
+                    svcSleepThread(900000000ULL);
+                    pando_reboot_console();
+                } else {
+                    snprintf(toast, sizeof(toast), "PKI Fallback: %s", err);
+                    screen = SCR_MAIN;
+                    dirty = true;
+                }
+            }
+            if (screen == SCR_PKI_PROMPT && dirty) { ui_draw_pki_prompt(&info); dirty = false; }
         }
     }
 

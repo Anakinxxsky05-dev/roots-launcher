@@ -19,7 +19,7 @@ ROMFS       := romfs
 
 APP_TITLE   := Roots Launcher
 APP_AUTHOR  := Pando Project
-APP_VERSION := 0.1.0-beta
+APP_VERSION := 0.1.1-beta
 APP_ICON    := icon.jpg
 
 ARCH    := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE
