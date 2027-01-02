@@ -6,9 +6,11 @@
 #include "pando_config.h"
 
 #include <curl/curl.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <switch.h>
 #include <unistd.h>
 
 typedef struct {
@@ -190,12 +192,46 @@ bool pando_updater_install(const PandoUpdateInfo *info, const char *self_nro_pat
         return false;
     }
 
+    // Release RomFS handle on the running NRO so Horizon OS allows replacing it.
+    romfsExit();
+
     unlink(dst);
-    if (rename(tmp, dst) != 0) {
-        unlink(tmp);
-        snprintf(err_buf, err_cap, "Failed to replace NRO on SD");
-        return false;
+    bool replaced = (rename(tmp, dst) == 0);
+    if (!replaced) {
+        int r_err = errno;
+        // Fallback: copy tmp -> dst in-place if rename fails across/within sdmc.
+        FILE *src = fopen(tmp, "rb");
+        FILE *out = src ? fopen(dst, "wb") : NULL;
+        if (src && out) {
+            char buf[16384];
+            size_t n;
+            bool io_ok = true;
+            while ((n = fread(buf, 1, sizeof(buf), src)) > 0) {
+                if (fwrite(buf, 1, n, out) != n) {
+                    io_ok = false;
+                    break;
+                }
+            }
+            if (ferror(src)) io_ok = false;
+            fclose(out);
+            fclose(src);
+            if (io_ok) {
+                unlink(tmp);
+                replaced = true;
+            }
+        } else {
+            if (src) fclose(src);
+            if (out) fclose(out);
+        }
+        if (!replaced) {
+            unlink(tmp);
+            romfsInit();
+            snprintf(err_buf, err_cap, "Failed to replace NRO on SD (err %d)", r_err);
+            return false;
+        }
     }
+
     fsdevCommitDevice("sdmc");
+    romfsInit();
     return true;
 }

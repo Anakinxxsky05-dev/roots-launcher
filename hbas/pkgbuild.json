@@ -4,16 +4,16 @@
     "title": "Roots Launcher (Beta)",
     "author": "Pando Project",
     "category": "tool",
-    "version": "0.1.1-beta",
+    "version": "0.1.2-beta",
     "url": "https://github.com/Anakinxxsky05-dev/roots-launcher",
     "license": "AGPL-3.0-only",
     "description": "Connect your Nintendo Switch to Pando Project private community servers",
     "details": "Roots Launcher configures Atmosphère DNS-MITM, the Pando Project Root CA, optional Client-PKI Fallback (network_mitm for HOS 22.5.0 / 23.5.0), and built-in Diagnostics to connect your Switch to Pando Network. 100% reversible back to Stock/Nintendo mode. Beta release — see QUICKSTART.md for setup instructions.",
-    "changelog": "v0.1.1-beta: Experimental HOS 23.6.0 support (SSL disable_ca_verification IPS + Client-PKI Fallback), auto-prompt for Pando Mode with blanked serial and PKI OFF, and full Stock Mode cleanup with reboot on OK."
+    "changelog": "v0.1.2-beta: Fix self-updating NRO replacement on SD by releasing RomFS handle before rename; includes experimental HOS 23.6.0 SSL/PKI support."
   },
   "assets": [
     {
-      "url": "https://github.com/Anakinxxsky05-dev/roots-launcher/releases/download/v0.1.1-beta/roots-launcher.nro",
+      "url": "https://github.com/Anakinxxsky05-dev/roots-launcher/releases/download/v0.1.2-beta/roots-launcher.nro",
       "dest": "switch/roots-launcher/roots-launcher.nro",
       "type": "update"
     },

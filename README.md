@@ -1,6 +1,6 @@
 # Roots Launcher (Beta)
 
-> **Status: Beta (`v0.1.1-beta`)** — Open-source Nintendo Switch homebrew launcher for **Pando Project** ([pandoproject.net](https://pandoproject.net)), licensed under **GNU AGPL-3.0-only**.
+> **Status: Beta (`v0.1.2-beta`)** — Open-source Nintendo Switch homebrew launcher for **Pando Project** ([pandoproject.net](https://pandoproject.net)), licensed under **GNU AGPL-3.0-only**.
 
 Roots Launcher configures Atmosphère's **DNS-MITM**, installs the **Pando Project Root CA**, optionally manages the open-source **Client-PKI Fallback** (`network_mitm`) for consoles with blanked serials, includes a built-in **Quick Start Login Guide**, and provides a **Diagnostics** screen — all 100% reversible back to Stock/Nintendo mode.
 
