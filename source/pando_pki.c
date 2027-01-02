@@ -19,8 +19,8 @@ bool pando_pki_is_recommended(const PandoSystemInfo *info) {
 }
 
 PandoPkiSupport pando_pki_check_support(const PandoSystemInfo *info) {
-    // Safety guard: HOS 23.6.0+ is blocked until verified to avoid boot aborts.
-    if (info->hos_major > 23 || (info->hos_major == 23 && info->hos_minor >= 6)) {
+    // Experimental: allow HOS 23.6.x using the 23.5.0 network_mitm binary; block >= 23.7.0.
+    if (info->hos_major > 23 || (info->hos_major == 23 && info->hos_minor >= 7)) {
         return PANDO_PKI_SUPPORT_BLOCKED;
     }
     if (info->hos_major == 23) {
@@ -31,8 +31,11 @@ PandoPkiSupport pando_pki_check_support(const PandoSystemInfo *info) {
 
 const char *pando_pki_required_ams_hint(const PandoSystemInfo *info) {
     PandoPkiSupport sup = pando_pki_check_support(info);
-    if (sup == PANDO_PKI_SUPPORT_BLOCKED) return "Blocked on HOS 23.6.0+ (safety guard)";
-    if (sup == PANDO_PKI_SUPPORT_OK_HOS23) return "HOS 23.5.0 requires Atmosphere 1.12.3";
+    if (sup == PANDO_PKI_SUPPORT_BLOCKED) return "Blocked on HOS 23.7.0+ (safety guard)";
+    if (sup == PANDO_PKI_SUPPORT_OK_HOS23) {
+        if (info->hos_minor >= 6) return "HOS 23.6.0 experimental (uses 23.5.0 binary)";
+        return "HOS 23.5.0 requires Atmosphere 1.12.3";
+    }
     return "HOS 22.5.0 requires Atmosphere 1.11.2";
 }
 
@@ -130,7 +133,7 @@ static bool write_network_mitm_section(bool enable, bool hos23) {
 bool pando_pki_install(const PandoSystemInfo *info, char *err_buf, size_t err_cap) {
     PandoPkiSupport sup = pando_pki_check_support(info);
     if (sup == PANDO_PKI_SUPPORT_BLOCKED) {
-        snprintf(err_buf, err_cap, "Blocked on HOS %s (safety guard for >= 23.6.0)", info->hos_display);
+        snprintf(err_buf, err_cap, "Blocked on HOS %s (safety guard for >= 23.7.0)", info->hos_display);
         return false;
     }
 

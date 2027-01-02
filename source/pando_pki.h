@@ -17,7 +17,7 @@
 typedef enum {
     PANDO_PKI_SUPPORT_OK_HOS22 = 0,
     PANDO_PKI_SUPPORT_OK_HOS23 = 1,
-    PANDO_PKI_SUPPORT_BLOCKED  = 2, // HOS >= 23.6.0
+    PANDO_PKI_SUPPORT_BLOCKED  = 2, // HOS >= 23.7.0
 } PandoPkiSupport;
 
 bool pando_pki_is_installed(void);

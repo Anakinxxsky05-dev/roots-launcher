@@ -467,7 +467,7 @@ void ui_draw_quickstart(int page, bool spanish) {
             draw_text(80, 336, 19, COL_TEXT, true, "3. Blanked Serial? (XAW00000000000) -> Client-PKI Fallback");
             draw_text(104, 366, 17, COL_MUTED, false, "If blank_prodinfo_emummc=1, install Client-PKI Fallback before rebooting:");
             draw_text(124, 398, 17, COL_WARN, true, "• HOS 22.5.0 requires Atmosphere 1.11.2");
-            draw_text(124, 426, 17, COL_WARN, true, "• HOS 23.5.0 requires Atmosphere 1.12.3   (HOS 23.6.0+ is safely blocked)");
+            draw_text(124, 426, 17, COL_WARN, true, "• HOS 23.5.0 requires Atmosphere 1.12.3   |   23.6.0 Experimental (23.7.0+ blocked)");
             draw_text(104, 462, 17, COL_OK, false, "Roots Launcher keeps your exosphere.ini untouched when Client-PKI Fallback is active.");
         } else {
             draw_text(80, 134, 24, COL_INDIGO_LT, true, "Page 2/2 — Reboot & Link Your Switch Profile");
@@ -490,7 +490,7 @@ void ui_draw_quickstart(int page, bool spanish) {
             draw_text(80, 336, 19, COL_TEXT, true, "3. ¿Serial blanqueado (XAW00000000000)? -> Client-PKI Fallback");
             draw_text(104, 366, 17, COL_MUTED, false, "Si usas blank_prodinfo_emummc=1, instala Client-PKI Fallback antes de reiniciar:");
             draw_text(124, 398, 17, COL_WARN, true, "• HOS 22.5.0 requiere Atmosphere 1.11.2");
-            draw_text(124, 426, 17, COL_WARN, true, "• HOS 23.5.0 requiere Atmosphere 1.12.3   (HOS 23.6.0+ bloqueado por seguridad)");
+            draw_text(124, 426, 17, COL_WARN, true, "• HOS 23.5.0 requiere Atmosphere 1.12.3   |   23.6.0 Experimental (23.7.0+ bloqueado)");
             draw_text(104, 462, 17, COL_OK, false, "Roots Launcher no modifica tu exosphere.ini cuando Client-PKI Fallback está activo.");
         } else {
             draw_text(80, 134, 24, COL_INDIGO_LT, true, "Página 2/2 — Reinicia y Vincula tu Perfil");
@@ -549,6 +549,41 @@ void ui_draw_stock_confirm(const PandoSystemInfo *info) {
     draw_text(160, 435, 17, COL_MUTED, false, "Press B to cancel and return to the main menu.");
 
     draw_footer("A: Confirm (Safe)   |   Y: Keep Real PRODINFO (emuMMC only)   |   B: Cancel");
+    ui_end_frame();
+}
+
+void ui_draw_stock_done(void) {
+    ui_begin_frame();
+    draw_header("Stock / Nintendo Mode Applied");
+
+    fill_rect(120, 160, 1040, 360, COL_CARD);
+    stroke_rect(120, 160, 1040, 360, 2, COL_OK);
+
+    draw_text(160, 195, 24, COL_OK, true, "All Pando Network Modifications Removed");
+    draw_text(160, 248, 18, COL_TEXT, false, "• Pando Root CA, TLS/BCAT/NPLN patches, and Client-PKI Fallback removed.");
+    draw_text(160, 282, 18, COL_TEXT, false, "• Atmosphère DNS-MITM restored to default Nintendo block.");
+    draw_text(160, 316, 18, COL_MUTED, false, "• A console reboot is required to unload active sysmodules and patches.");
+    draw_text(160, 395, 20, COL_INDIGO_LT, true, "Press A (OK) to reboot the console now.");
+
+    draw_footer("A: OK (Reboot Console)");
+    ui_end_frame();
+}
+
+void ui_draw_pki_prompt(const PandoSystemInfo *info) {
+    ui_begin_frame();
+    draw_header("Client-PKI Fallback Recommended");
+
+    fill_rect(120, 160, 1040, 360, COL_CARD);
+    stroke_rect(120, 160, 1040, 360, 2, COL_WARN);
+
+    draw_text(160, 195, 24, COL_WARN, true, "Pando Mode Active with Blanked Serial");
+    draw_text(160, 245, 18, COL_TEXT, false, "Pando Mode is active and your serial is blanked, but Client-PKI Fallback is OFF.");
+    draw_text(160, 279, 18, COL_MUTED, false, "Enabling it requires a reboot so network_mitm loads at Atmosphère startup.");
+    draw_text(160, 318, 17, COL_INDIGO_LT, true, pando_pki_required_ams_hint(info));
+    draw_text(160, 378, 19, COL_OK, true, "Press A: Enable Client-PKI Fallback and Reboot Now");
+    draw_text(160, 418, 18, COL_MUTED, false, "Press B: Skip for now (continue to Main Menu)");
+
+    draw_footer("A: Enable & Reboot   |   B: Skip");
     ui_end_frame();
 }
 

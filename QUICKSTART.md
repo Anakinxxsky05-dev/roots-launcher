@@ -13,7 +13,8 @@ Make sure your Nintendo Switch is running a supported **Atmosphère** version if
 | :--- | :--- |
 | **22.5.0** | **Atmosphère 1.11.2** |
 | **23.5.0** | **Atmosphère 1.12.3** |
-| **23.6.0+** | Client-PKI Fallback is currently disabled as a safety guard |
+| **23.6.0** | **Experimental** — enabled for testing (report issues on the Pando Network Discord) |
+| **23.7.0+** | Client-PKI Fallback is currently disabled as a safety guard |
 
 ### Step 1: Create Your Pando Account
 1. On your phone or PC, visit **[https://pandoproject.net](https://pandoproject.net)** and register a free Pando Project account.
@@ -53,7 +54,8 @@ Si tu consola tiene el serial blanqueado (`XAW00000000000` / `blank_prodinfo_emu
 | :--- | :--- |
 | **22.5.0** | **Atmosphère 1.11.2** |
 | **23.5.0** | **Atmosphère 1.12.3** |
-| **23.6.0+** | Client-PKI Fallback deshabilitado temporalmente por seguridad |
+| **23.6.0** | **Experimental** — habilitado para pruebas (reportar fallas en el Discord de Pando Network) |
+| **23.7.0+** | Client-PKI Fallback deshabilitado temporalmente por seguridad |
 
 ### Paso 1: Crea tu cuenta en Pando Project
 1. Desde tu teléfono o PC, entra a **[https://pandoproject.net](https://pandoproject.net)** y crea tu cuenta gratuita.

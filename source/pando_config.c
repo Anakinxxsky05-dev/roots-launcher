@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 #include "pando_config.h"
+#include "pando_npln.h"
 #include "pando_pki.h"
 
 #include <ctype.h>
@@ -547,6 +548,7 @@ bool pando_apply_stock_mode(bool blank_prodinfo_emummc, char *err_buf, size_t er
         char pki_err[128] = {0};
         pando_pki_uninstall(pki_err, sizeof(pki_err));
     }
+    pando_npln_clear();
 
     // 2. Restore Atmosphère DNS defaults + safe Nintendo block in hosts.
     if (!pando_ini_set_key(PANDO_SETTINGS_INI, "atmosphere", "enable_dns_mitm", "enable_dns_mitm = u8!0x1") ||

@@ -1,6 +1,6 @@
 # Roots Launcher (Beta)
 
-> **Status: Beta (`v0.1.0-beta`)** — Open-source Nintendo Switch homebrew launcher for **Pando Project** ([pandoproject.net](https://pandoproject.net)), licensed under **GNU AGPL-3.0-only**.
+> **Status: Beta (`v0.1.1-beta`)** — Open-source Nintendo Switch homebrew launcher for **Pando Project** ([pandoproject.net](https://pandoproject.net)), licensed under **GNU AGPL-3.0-only**.
 
 Roots Launcher configures Atmosphère's **DNS-MITM**, installs the **Pando Project Root CA**, optionally manages the open-source **Client-PKI Fallback** (`network_mitm`) for consoles with blanked serials, includes a built-in **Quick Start Login Guide**, and provides a **Diagnostics** screen — all 100% reversible back to Stock/Nintendo mode.
 
@@ -17,7 +17,8 @@ See the full bilingual step-by-step guide in **[QUICKSTART.md](QUICKSTART.md)** 
 3. *(Optional, only if your serial is blanked `XAW00000000000`)* Enable **Client-PKI Fallback**:
    - **HOS 22.5.0:** requires **Atmosphère 1.11.2**
    - **HOS 23.5.0:** requires **Atmosphère 1.12.3**
-   - **HOS 23.6.0+:** Client-PKI Fallback is safely disabled until verified
+   - **HOS 23.6.0 (Experimental):** SSL CA patch + Client-PKI Fallback enabled for testing; report any issues on the **Pando Network Discord**
+   - **HOS 23.7.0+:** Client-PKI Fallback is safely disabled until verified
 4. Reboot your Switch, then go to **System Settings → Users → [Your Profile] → Link a Nintendo Account → Sign in using an e-mail address** and log in with your Pando Project account.
 
 ---
